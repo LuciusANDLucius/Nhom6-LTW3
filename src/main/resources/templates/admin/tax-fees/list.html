@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/header :: head('Cấu Hình Giá Thuế & Chi Phí Từng Sân Bay')}"></head>
+<body>
+    <div th:replace="~{admin/fragments/sidebar :: sidebar}"></div>
+
+    <div class="main-wrapper">
+        <div th:replace="~{admin/fragments/navbar :: navbar}"></div>
+
+        <div class="content-area">
+            <div th:replace="~{admin/fragments/alerts :: alerts}"></div>
+
+            <!-- Page Header -->
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold text-dark mb-1">
+                        <i class="bi bi-calculator text-primary me-2"></i>Cấu Hình Giá Thuế, Phụ Phí & Chi Phí Từng Sân Bay
+                    </h4>
+                    <p class="text-secondary small mb-0">
+                        Quản lý định mức lệ phí phục vụ hành khách (PSC), an ninh soi chiếu, phí hạ tầng tại từng cảng hàng không và chính sách thuế VAT
+                    </p>
+                </div>
+                <div class="d-flex gap-2">
+                    <a th:href="@{/admin/airports/create}" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-geo-alt me-1"></i> Thêm sân bay
+                    </a>
+                    <a th:href="@{/admin/tax-fees/create}" class="btn btn-primary-custom btn-sm">
+                        <i class="bi bi-plus-lg me-1"></i> Thêm khoản Thuế / Phụ phí mới
+                    </a>
+                </div>
+            </div>
+
+            <!-- Summary Cards -->
+            <div class="row g-3 mb-4">
+                <div class="col-xl-3 col-md-6">
+                    <div class="card-stat">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-secondary small fw-semibold">THUẾ GTGT HÀNG KHÔNG (VAT)</div>
+                                <h3 class="fw-bold text-primary mt-1 mb-0" th:text="${simulation.vatPercent} + '%'">8.0%</h3>
+                                <div class="small text-secondary mt-1">Áp dụng trên Giá vé + Phụ thu hãng</div>
+                            </div>
+                            <div class="stat-icon bg-primary-subtle text-primary">
+                                <i class="bi bi-percent"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="card-stat">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-secondary small fw-semibold">PHÍ SÂN BAY KHỞI HÀNH TB</div>
+                                <h3 class="fw-bold text-success mt-1 mb-0"
+                                    th:text="${#numbers.formatDecimal(avgDepartureFee, 0, 'POINT', 0, 'COMMA')} + ' đ'">180.000 đ</h3>
+                                <div class="small text-secondary mt-1">Gồm PSC + An ninh + Hạ tầng + Mặt đất</div>
+                            </div>
+                            <div class="stat-icon bg-success-subtle text-success">
+                                <i class="bi bi-building-check"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="card-stat">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-secondary small fw-semibold">CẢNG HÀNG KHÔNG ĐÃ CẤU HÌNH</div>
+                                <h3 class="fw-bold text-dark mt-1 mb-0" th:text="${#lists.size(airports)} + ' sân bay'">8 sân bay</h3>
+                                <div class="small text-secondary mt-1">Phân nhóm cảng Nhóm A, B, C</div>
+                            </div>
+                            <div class="stat-icon bg-info-subtle text-info">
+                                <i class="bi bi-geo-alt-fill"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="card-stat">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-secondary small fw-semibold">CHÍNH SÁCH THUẾ / PHÍ ĐANG BẬT</div>
+                                <h3 class="fw-bold text-warning mt-1 mb-0" th:text="${activeConfigCount} + ' khoản thu'">8 khoản thu</h3>
+                                <div class="small text-secondary mt-1">Tự động cộng vào giá vé xuất bán</div>
+                            </div>
+                            <div class="stat-icon bg-warning-subtle text-warning">
+                                <i class="bi bi-receipt"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PHẦN 1: BẢNG CẤU HÌNH TRỰC TIẾP CHI PHÍ TỪNG SÂN BAY -->
+            <div class="card-custom p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h5 class="fw-bold text-dark mb-1">
+                            <i class="bi bi-pin-map-fill text-primary me-2"></i>1. Bảng Cấu Hình Định Mức Chi Phí Từng Sân Bay (Airport Cost Matrix)
+                        </h5>
+                        <p class="text-secondary small mb-0">
+                            Điều chỉnh trực tiếp biểu phí phục vụ hành khách (PSC), soi chiếu an ninh, phí hạ tầng cất/hạ cánh và dịch vụ mặt đất cho từng sân bay. Khi bấm <b>Lưu</b>, hệ thống sẽ tự động tính lại giá vé của toàn bộ chuyến bay đi/đến sân bay đó.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Sân Bay</th>
+                                <th>Phân Nhóm Cảng</th>
+                                <th>Phí Phục Vụ Khách (PSC)</th>
+                                <th>Phí Soi Chiếu An Ninh</th>
+                                <th>Phí Hạ Tầng Cất/Hạ Cánh</th>
+                                <th>Phí Dịch Vụ Mặt Đất</th>
+                                <th>Tổng Phí Sân Bay Đi</th>
+                                <th>Tổng Phí Sân Bay Đến</th>
+                                <th class="text-end">Cập Nhật Nhanh</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="ap : ${airports}">
+                                    <td>
+                                        <form th:id="'apf-' + ${ap.id}" th:action="@{/admin/tax-fees/airport-fee/update}" method="post" class="d-none">
+                                            <input type="hidden" name="airportId" th:value="${ap.id}">
+                                        </form>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-dark fs-6" th:text="${ap.code}">SGN</span>
+                                            <div>
+                                                <div class="fw-bold text-dark" th:text="${ap.name}">Sân bay Quốc tế Tân Sơn Nhất</div>
+                                                <div class="small text-secondary" th:text="${ap.city}">TP. Hồ Chí Minh</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <select name="airportGroup" th:attr="form='apf-' + ${ap.id}" class="form-select form-select-sm" style="min-width: 155px;">
+                                            <option value="GROUP_A" th:selected="${ap.airportGroup == 'GROUP_A'}">Nhóm A (Quốc tế lớn)</option>
+                                            <option value="GROUP_B" th:selected="${ap.airportGroup == 'GROUP_B'}">Nhóm B (Nội địa chính)</option>
+                                            <option value="GROUP_C" th:selected="${ap.airportGroup == 'GROUP_C'}">Nhóm C (Địa phương)</option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <div class="input-group input-group-sm" style="max-width: 135px;">
+                                            <input type="number" name="passengerServiceFee" th:attr="form='apf-' + ${ap.id}" class="form-control fw-semibold"
+                                                   th:value="${#numbers.formatInteger(ap.passengerServiceFee, 0)}" step="5000" min="0" required>
+                                            <span class="input-group-text">đ</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="input-group input-group-sm" style="max-width: 125px;">
+                                            <input type="number" name="securityScreeningFee" th:attr="form='apf-' + ${ap.id}" class="form-control fw-semibold"
+                                                   th:value="${#numbers.formatInteger(ap.securityScreeningFee, 0)}" step="5000" min="0" required>
+                                            <span class="input-group-text">đ</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="input-group input-group-sm" style="max-width: 125px;">
+                                            <input type="number" name="infrastructureFee" th:attr="form='apf-' + ${ap.id}" class="form-control fw-semibold"
+                                                   th:value="${#numbers.formatInteger(ap.infrastructureFee, 0)}" step="5000" min="0" required>
+                                            <span class="input-group-text">đ</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="input-group input-group-sm" style="max-width: 125px;">
+                                            <input type="number" name="groundServiceFee" th:attr="form='apf-' + ${ap.id}" class="form-control fw-semibold"
+                                                   th:value="${#numbers.formatInteger(ap.groundServiceFee, 0)}" step="5000" min="0" required>
+                                            <span class="input-group-text">đ</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-primary-subtle text-primary fs-6 fw-bold"
+                                              th:text="${#numbers.formatDecimal(ap.totalDepartureFee, 0, 'POINT', 0, 'COMMA')} + ' đ'">205.000 đ</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info-subtle text-info fs-6 fw-bold"
+                                              th:text="${#numbers.formatDecimal(ap.totalArrivalFee, 0, 'POINT', 0, 'COMMA')} + ' đ'">85.000 đ</span>
+                                    </td>
+                                    <td class="text-end">
+                                        <button type="submit" th:attr="form='apf-' + ${ap.id}" class="btn btn-sm btn-primary-custom">
+                                            <i class="bi bi-check2-circle me-1"></i> Lưu phí
+                                        </button>
+                                    </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- PHẦN 2: BỘ CÔNG CỤ MÔ PHỎNG & TÍNH THỬ GIÁ VÉ - THUẾ - CHI PHÍ TỪNG SÂN BAY -->
+            <div class="card-custom p-4 mb-4 border-primary" style="border-left: 4px solid #0284c7;">
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="bi bi-sliders text-primary me-2"></i>2. Bộ Công Cụ Tính Toán & Bóc Tách Giá Vé - Thuế - Chi Phí Sân Bay Theo Chặng
+                </h5>
+                <p class="text-secondary small mb-3">
+                    Chọn Sân bay Khởi hành, Sân bay Hạ cánh, Hãng hàng không, Hạng ghế và Đối tượng hành khách để kiểm tra cách hệ thống áp dụng biểu phí sân bay và thuế VAT vào giá vé.
+                </p>
+
+                <form th:action="@{/admin/tax-fees}" method="get" class="row g-3 align-items-end mb-4 bg-light p-3 rounded-3 border">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary">Sân bay Khởi hành (Đi)</label>
+                        <select name="depAirportId" class="form-select form-select-sm">
+                            <option th:each="ap : ${airports}" th:value="${ap.id}"
+                                    th:selected="${ap.id == selectedDepAirportId}"
+                                    th:text="${ap.code} + ' - ' + ${ap.city}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary">Sân bay Hạ cánh (Đến)</label>
+                        <select name="arrAirportId" class="form-select form-select-sm">
+                            <option th:each="ap : ${airports}" th:value="${ap.id}"
+                                    th:selected="${ap.id == selectedArrAirportId}"
+                                    th:text="${ap.code} + ' - ' + ${ap.city}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary">Hãng Hàng Không</label>
+                        <select name="airlineId" class="form-select form-select-sm">
+                            <option th:each="al : ${airlines}" th:value="${al.id}"
+                                    th:selected="${al.id == selectedAirlineId}"
+                                    th:text="${al.code} + ' - ' + ${al.name}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary">Hạng Ghế</label>
+                        <select name="seatClass" class="form-select form-select-sm">
+                            <option value="ECONOMY" th:selected="${selectedSeatClass == 'ECONOMY'}">Phổ thông (Economy x1.0)</option>
+                            <option value="BUSINESS" th:selected="${selectedSeatClass == 'BUSINESS'}">Thương gia (Business x2.2)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary">Đối Tượng Hành Khách</label>
+                        <select name="passengerType" class="form-select form-select-sm">
+                            <option value="ADULT" th:selected="${selectedPassengerType == 'ADULT'}">Người lớn (100%)</option>
+                            <option value="CHILD" th:selected="${selectedPassengerType == 'CHILD'}">Trẻ em 2-12 tuổi (75%)</option>
+                            <option value="INFANT" th:selected="${selectedPassengerType == 'INFANT'}">Em bé &lt; 2 tuổi (10%)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary">Giá Cơ Bản (VND)</label>
+                        <div class="d-flex gap-1">
+                            <input type="number" name="basePrice" class="form-control form-control-sm fw-bold"
+                                   th:value="${#numbers.formatInteger(selectedBasePrice, 0)}" step="50000" min="100000">
+                            <button type="submit" class="btn btn-primary-custom btn-sm text-nowrap">
+                                <i class="bi bi-calculator"></i> Tính
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- Kết quả Bóc tách chi tiết -->
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <div class="table-responsive border rounded-3">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-3 py-2">Mã Khoản Thu</th>
+                                        <th class="py-2">Nội Dung Khoản Thu / Lệ Phí</th>
+                                        <th class="py-2">Nhóm Chi Phí</th>
+                                        <th class="py-2">Diễn Giải Cách Tính</th>
+                                        <th class="text-end pe-3 py-2">Số Tiền (VND)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="item : ${simulation.lineItems}">
+                                        <td class="ps-3"><code class="fw-bold text-primary" th:text="${item.code}">CODE</code></td>
+                                        <td class="fw-semibold text-dark" th:text="${item.name}">Tên khoản phí</td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border" th:text="${item.categoryLabel}">Nhóm</span>
+                                        </td>
+                                        <td class="small text-secondary" th:text="${item.explanation}">Diễn giải</td>
+                                        <td class="text-end pe-3 fw-bold text-dark"
+                                            th:text="${#numbers.formatDecimal(item.amount, 0, 'POINT', 0, 'COMMA')} + ' đ'">100.000 đ</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot class="table-light border-top">
+                                    <tr>
+                                        <td colspan="4" class="ps-3 fw-bold text-dark fs-6 py-2">
+                                            TỔNG GIÁ VÉ TRỌN GÓI SAU THUẾ & CHI PHÍ SÂN BAY:
+                                        </td>
+                                        <td class="text-end pe-3 fw-bold text-success fs-5 py-2"
+                                            th:text="${#numbers.formatDecimal(simulation.totalFinalPrice, 0, 'POINT', 0, 'COMMA')} + ' đ'">2.350.000 đ</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-4">
+                        <div class="p-3 rounded-3 bg-light border h-100">
+                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                                <i class="bi bi-pie-chart-fill text-primary me-1"></i>Tóm Tắt Cơ Cấu Giá Vé
+                                (<span th:text="${simulation.departureAirportCode}">SGN</span> → <span th:text="${simulation.arrivalAirportCode}">HAN</span>)
+                            </h6>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-secondary">1. Giá vé cơ bản sau hệ số:</span>
+                                <span class="fw-bold text-dark"
+                                      th:text="${#numbers.formatDecimal(simulation.seatAdjustedBaseFare, 0, 'POINT', 0, 'COMMA')} + ' đ'">0 đ</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-secondary">2. Phí sân bay đi (<span th:text="${simulation.departureAirportCode}">SGN</span>):</span>
+                                <span class="fw-semibold text-primary"
+                                      th:text="${#numbers.formatDecimal(simulation.departureAirportTotal, 0, 'POINT', 0, 'COMMA')} + ' đ'">0 đ</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-secondary">3. Phí sân bay đến (<span th:text="${simulation.arrivalAirportCode}">HAN</span>):</span>
+                                <span class="fw-semibold text-info"
+                                      th:text="${#numbers.formatDecimal(simulation.arrivalInfraGroundFee, 0, 'POINT', 0, 'COMMA')} + ' đ'">0 đ</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-secondary">4. Phụ phí đặc thù tại cảng:</span>
+                                <span class="fw-semibold text-primary"
+                                      th:text="${#numbers.formatDecimal(simulation.specificAirportSurcharge, 0, 'POINT', 0, 'COMMA')} + ' đ'">0 đ</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-secondary">5. Phụ thu hãng & nhiên liệu:</span>
+                                <span class="fw-semibold text-warning"
+                                      th:text="${#numbers.formatDecimal(simulation.totalSurcharges, 0, 'POINT', 0, 'COMMA')} + ' đ'">0 đ</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-3 pb-2 border-bottom">
+                                <span class="text-secondary">6. Thuế Nhà nước (VAT <span th:text="${simulation.vatPercent}">8</span>%):</span>
+                                <span class="fw-semibold text-danger"
+                                      th:text="${#numbers.formatDecimal(simulation.totalTaxAmount, 0, 'POINT', 0, 'COMMA')} + ' đ'">0 đ</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold text-dark">TỔNG THANH TOÁN:</span>
+                                <span class="fw-bold text-success fs-5"
+                                      th:text="${#numbers.formatDecimal(simulation.totalFinalPrice, 0, 'POINT', 0, 'COMMA')} + ' đ'">0 đ</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PHẦN 3: DANH SÁCH QUY TẮC CẤU HÌNH THUẾ, PHỤ PHÍ SÂN BAY & PHỤ THU HÃNG -->
+            <div class="card-custom p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h5 class="fw-bold text-dark mb-1">
+                            <i class="bi bi-list-check text-primary me-2"></i>3. Danh Mục Cấu Hình Chính Sách Thuế, Phụ Phí Sân Bay & Phụ Thu Hệ Thống
+                        </h5>
+                        <p class="text-secondary small mb-0">
+                            Quản lý các khoản thuế VAT, phụ phí nhiên liệu bay, phụ thu quản trị từng hãng hàng không và phụ phí đặc thù tại từng sân bay
+                        </p>
+                    </div>
+                    <a th:href="@{/admin/tax-fees/create}" class="btn btn-primary-custom btn-sm">
+                        <i class="bi bi-plus-circle me-1"></i> Thêm quy tắc Thuế / Phí
+                    </a>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Mã Cấu Hình</th>
+                                <th>Tên Khoản Thuế / Chi Phí</th>
+                                <th>Phân Loại</th>
+                                <th>Định Mức Thu</th>
+                                <th>Phạm Vi Sân Bay</th>
+                                <th>Phạm Vi Hãng Bay</th>
+                                <th>Giảm Trẻ Em</th>
+                                <th>Tính Chất</th>
+                                <th>Trạng Thái</th>
+                                <th class="text-end">Thao Tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="cfg : ${taxFeeConfigs}">
+                                <td>
+                                    <span class="badge bg-dark" th:text="${cfg.code}">VAT_DOMESTIC</span>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-dark" th:text="${cfg.name}">Thuế GTGT (VAT)</div>
+                                    <div class="small text-secondary text-truncate" style="max-width: 260px;" th:text="${cfg.description}">Mô tả</div>
+                                </td>
+                                <td>
+                                    <span th:if="${cfg.category == 'TAX'}" class="badge bg-danger-subtle text-danger">Thuế Nhà Nước</span>
+                                    <span th:if="${cfg.category == 'AIRPORT_FEE'}" class="badge bg-primary-subtle text-primary">Phí Sân Bay</span>
+                                    <span th:if="${cfg.category == 'SYSTEM_SURCHARGE'}" class="badge bg-warning-subtle text-warning">Phụ Thu Hệ Thống</span>
+                                    <span th:if="${cfg.category == 'FUEL_SURCHARGE'}" class="badge bg-info-subtle text-info">Phụ Phí Nhiên Liệu</span>
+                                    <span th:if="${cfg.category == 'ANCILLARY_FEE'}" class="badge bg-secondary-subtle text-secondary">Dịch Vụ Hành Lý</span>
+                                </td>
+                                <td>
+                                    <span th:if="${cfg.calculationType == 'PERCENTAGE'}"
+                                          class="fw-bold text-danger fs-6" th:text="${cfg.amountValue} + '%'">8.0%</span>
+                                    <span th:unless="${cfg.calculationType == 'PERCENTAGE'}"
+                                          class="fw-bold text-primary fs-6"
+                                          th:text="${#numbers.formatDecimal(cfg.amountValue, 0, 'POINT', 0, 'COMMA')} + ' đ'">150.000 đ</span>
+                                </td>
+                                <td>
+                                    <span th:if="${cfg.airport != null}" class="badge bg-primary"
+                                          th:text="${cfg.airport.code} + ' - ' + ${cfg.airport.city}">SGN</span>
+                                    <span th:unless="${cfg.airport != null}" class="badge bg-light text-secondary border">Tất cả sân bay</span>
+                                </td>
+                                <td>
+                                    <span th:if="${cfg.airline != null}" class="badge bg-info text-dark"
+                                          th:text="${cfg.airline.code} + ' - ' + ${cfg.airline.name}">VN</span>
+                                    <span th:unless="${cfg.airline != null}" class="badge bg-light text-secondary border">Tất cả hãng bay</span>
+                                </td>
+                                <td>
+                                    <span th:if="${cfg.childDiscountPercent > 0}" class="badge bg-success-subtle text-success"
+                                          th:text="'Giảm ' + ${cfg.childDiscountPercent} + '%'">Giảm 50%</span>
+                                    <span th:unless="${cfg.childDiscountPercent > 0}" class="small text-secondary">0%</span>
+                                </td>
+                                <td>
+                                    <span th:if="${cfg.mandatory}" class="badge bg-dark">Bắt buộc</span>
+                                    <span th:unless="${cfg.mandatory}" class="badge bg-light text-secondary border">Tùy chọn</span>
+                                </td>
+                                <td>
+                                    <span th:if="${cfg.status == 'ACTIVE'}" class="badge bg-success-subtle text-success badge-status">ĐANG ÁP DỤNG</span>
+                                    <span th:unless="${cfg.status == 'ACTIVE'}" class="badge bg-secondary-subtle text-secondary badge-status">TẠM TẮT</span>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <a th:href="@{/admin/tax-fees/toggle/{id}(id=${cfg.id})}"
+                                       class="btn btn-sm btn-outline-warning me-1" title="Bật / Tắt">
+                                        <i class="bi bi-power"></i>
+                                    </a>
+                                    <a th:href="@{/admin/tax-fees/edit/{id}(id=${cfg.id})}"
+                                       class="btn btn-sm btn-outline-primary me-1" title="Sửa">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </a>
+                                    <a th:href="@{/admin/tax-fees/delete/{id}(id=${cfg.id})}"
+                                       class="btn btn-sm btn-outline-danger" title="Xóa"
+                                       onclick="return confirm('Bạn có chắc muốn xóa cấu hình thuế/phí này?');">
+                                        <i class="bi bi-trash"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

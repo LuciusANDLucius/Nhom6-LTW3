@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/header :: head('Quản Lý Đơn Đặt Vé')}"></head>
+<body>
+    <div th:replace="~{admin/fragments/sidebar :: sidebar}"></div>
+
+    <div class="main-wrapper">
+        <div th:replace="~{admin/fragments/navbar :: navbar}"></div>
+
+        <div class="content-area">
+            <div th:replace="~{admin/fragments/alerts :: alerts}"></div>
+
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold text-dark mb-1">Quản Lý Đơn Đặt Chỗ & Vé Máy Bay</h4>
+                    <p class="text-secondary small mb-0">Theo dõi danh sách khách đặt chỗ, thanh toán và phát hành vé</p>
+                </div>
+            </div>
+
+            <div class="card-custom p-4">
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Mã PNR</th>
+                                <th>Người Đặt / Khách Hàng</th>
+                                <th>Liên Hệ</th>
+                                <th>Tổng Tiền</th>
+                                <th>Phương Thức</th>
+                                <th>Trạng Thái</th>
+                                <th>Ngày Đặt</th>
+                                <th class="text-end">Thao Tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="b : ${bookings}">
+                                <td>
+                                    <span class="badge bg-primary fs-6 fw-bold" th:text="${b.pnr}">VN892182</span>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-dark" th:text="${b.passengerName}">Nguyễn Văn An</div>
+                                    <span th:if="${b.user != null}" class="badge bg-light text-primary border" style="font-size: 0.75rem;">
+                                        <i class="bi bi-person-check"></i> Đã có tài khoản
+                                    </span>
+                                    <span th:unless="${b.user != null}" class="badge bg-light text-secondary border" style="font-size: 0.75rem;">
+                                        Khách vãng lai
+                                    </span>
+                                </td>
+                                <td>
+                                    <div style="font-size: 0.88rem;" th:text="${b.passengerEmail}">an@gmail.com</div>
+                                    <div class="small text-secondary" th:text="${b.contactPhone}">0901234567</div>
+                                </td>
+                                <td>
+                                    <span class="fw-bold text-success fs-6"
+                                          th:text="${#numbers.formatDecimal(b.totalAmount, 0, 'POINT', 0, 'COMMA')} + ' đ'">3.700.000 đ</span>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border fw-semibold" th:text="${b.paymentMethod}">VNPAY</span>
+                                </td>
+                                <td>
+                                    <span th:if="${b.paymentStatus == 'PAID'}" class="badge bg-success-subtle text-success badge-status">ĐÃ THANH TOÁN</span>
+                                    <span th:if="${b.paymentStatus == 'PENDING'}" class="badge bg-warning-subtle text-warning badge-status">CHỜ THANH TOÁN</span>
+                                    <span th:if="${b.paymentStatus == 'CANCELLED'}" class="badge bg-danger-subtle text-danger badge-status">ĐÃ HỦY</span>
+                                    <span th:if="${b.paymentStatus == 'REFUNDED'}" class="badge bg-secondary-subtle text-secondary badge-status">ĐÃ HOÀN TIỀN</span>
+                                </td>
+                                <td>
+                                    <div class="small text-dark fw-semibold" th:text="${#temporals.format(b.bookingDate, 'HH:mm')}">14:20</div>
+                                    <div class="small text-secondary" th:text="${#temporals.format(b.bookingDate, 'dd/MM/yyyy')}">23/11/2026</div>
+                                </td>
+                                <td class="text-end">
+                                    <a th:href="@{/admin/bookings/detail/{id}(id=${b.id})}" class="btn btn-sm btn-outline-primary me-1">
+                                        <i class="bi bi-eye"></i> Xem Chi Tiết & Vé
+                                    </a>
+                                    <a th:href="@{/admin/bookings/delete/{id}(id=${b.id})}" class="btn btn-sm btn-outline-danger"
+                                       onclick="return confirm('Bạn có chắc muốn xóa đơn vé này?');">
+                                        <i class="bi bi-trash"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/header :: head('Thông Tin Máy Bay')}"></head>
+<body>
+    <div th:replace="~{admin/fragments/sidebar :: sidebar}"></div>
+
+    <div class="main-wrapper">
+        <div th:replace="~{admin/fragments/navbar :: navbar}"></div>
+
+        <div class="content-area">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold text-dark mb-1" th:text="${airplane.id == null ? 'Thêm Máy Bay Mới' : 'Cập Nhật Máy Bay'}">Thêm Máy Bay</h4>
+                    <p class="text-secondary small mb-0">Quản lý định danh số hiệu tàu bay và sức chứa hành khách</p>
+                </div>
+                <a th:href="@{/admin/airplanes}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách
+                </a>
+            </div>
+
+            <div class="card-custom p-4 col-lg-8">
+                <form th:action="@{/admin/airplanes/save}" th:object="${airplane}" method="post">
+                    <input type="hidden" th:field="*{id}">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Số Hiệu Đăng Ký (Code) <span class="text-danger">*</span></label>
+                        <input type="text" th:field="*{code}" class="form-control" placeholder="Ví dụ: VN-A891, VN-A656..." required style="max-width: 260px; text-transform: uppercase;">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Dòng Máy Bay (Model) <span class="text-danger">*</span></label>
+                        <input type="text" th:field="*{model}" class="form-control" placeholder="Ví dụ: Boeing 787-9 Dreamliner, Airbus A321neo..." required>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Hãng Hàng Không Chủ Quản <span class="text-danger">*</span></label>
+                            <select th:field="*{airline}" class="form-select" required>
+                                <option value="" disabled selected>-- Chọn hãng hàng không --</option>
+                                <option th:each="al : ${airlines}" th:value="${al.id}" th:text="${al.name} + ' (' + ${al.code} + ')'"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Tổng Số Lượng Ghế <span class="text-danger">*</span></label>
+                            <input type="number" th:field="*{totalSeats}" class="form-control" placeholder="180" min="50" max="600" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Trạng Thái Sẵn Sàng</label>
+                        <select th:field="*{status}" class="form-select">
+                            <option value="ACTIVE">Sẵn sàng khai thác</option>
+                            <option value="MAINTENANCE">Đang bảo dưỡng định kỳ</option>
+                        </select>
+                    </div>
+
+                    <div class="mt-4 pt-2 border-top d-flex gap-2">
+                        <button type="submit" class="btn btn-primary-custom">
+                            <i class="bi bi-check2-circle me-1"></i> Lưu thông tin máy bay
+                        </button>
+                        <a th:href="@{/admin/airplanes}" class="btn btn-light border">Hủy bỏ</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+

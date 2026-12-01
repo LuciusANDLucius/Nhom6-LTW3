@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/header :: head('Thông Tin Chuyến Bay')}"></head>
+<body>
+    <div th:replace="~{admin/fragments/sidebar :: sidebar}"></div>
+
+    <div class="main-wrapper">
+        <div th:replace="~{admin/fragments/navbar :: navbar}"></div>
+
+        <div class="content-area">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold text-dark mb-1" th:text="${flight.id == null ? 'Tạo Chuyến Bay Mới' : 'Cập Nhật Chuyến Bay'}">Tạo Chuyến Bay</h4>
+                    <p class="text-secondary small mb-0">Thiết lập hành trình bay, khung giờ và biểu giá cơ bản</p>
+                </div>
+                <a th:href="@{/admin/flights}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách
+                </a>
+            </div>
+
+            <div class="card-custom p-4 col-lg-9">
+                <form th:action="@{/admin/flights/save}" th:object="${flight}" method="post">
+                    <input type="hidden" th:field="*{id}">
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Số Hiệu Chuyến Bay <span class="text-danger">*</span></label>
+                            <input type="text" th:field="*{flightNumber}" class="form-control" placeholder="Ví dụ: VN210, VJ162..." required style="text-transform: uppercase;">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Hãng Hàng Không Khai Thác <span class="text-danger">*</span></label>
+                            <select th:field="*{airline}" class="form-select" required>
+                                <option value="" disabled selected>-- Chọn hãng hàng không --</option>
+                                <option th:each="al : ${airlines}" th:value="${al.id}" th:text="${al.name} + ' (' + ${al.code} + ')'"></option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Sân Bay Cất Cánh (Đi) <span class="text-danger">*</span></label>
+                            <select th:field="*{departureAirport}" class="form-select" required>
+                                <option value="" disabled selected>-- Chọn sân bay đi --</option>
+                                <option th:each="ap : ${airports}" th:value="${ap.id}" th:text="${ap.code} + ' - ' + ${ap.name} + ' (' + ${ap.city} + ')'"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Sân Bay Hạ Cánh (Đến) <span class="text-danger">*</span></label>
+                            <select th:field="*{arrivalAirport}" class="form-select" required>
+                                <option value="" disabled selected>-- Chọn sân bay đến --</option>
+                                <option th:each="ap : ${airports}" th:value="${ap.id}" th:text="${ap.code} + ' - ' + ${ap.name} + ' (' + ${ap.city} + ')'"></option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Thời Gian Khởi Hành <span class="text-danger">*</span></label>
+                            <input type="datetime-local" th:field="*{departureTime}" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Thời Gian Dự Kiến Hạ Cánh <span class="text-danger">*</span></label>
+                            <input type="datetime-local" th:field="*{arrivalTime}" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Máy Bay Đảm Nhận <span class="text-danger">*</span></label>
+                            <select th:field="*{airplane}" class="form-select" required>
+                                <option value="" disabled selected>-- Chọn máy bay --</option>
+                                <option th:each="pl : ${airplanes}" th:value="${pl.id}"
+                                        th:text="${pl.code} + ' - ' + ${pl.model} + ' (' + ${pl.totalSeats} + ' ghế)'"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Giá Vé Cơ Bản (VND) <span class="text-danger">*</span></label>
+                            <input type="number" th:field="*{basePrice}" class="form-control" placeholder="1850000" min="100000" step="50000" required>
+                            <div class="form-text">Hệ thống sẽ tự động cấu hình hạng Phổ thông & Thương gia.</div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Trạng Thái Khởi Đầu</label>
+                            <select th:field="*{status}" class="form-select">
+                                <option value="SCHEDULED">Đúng giờ (Scheduled)</option>
+                                <option value="DELAYED">Trễ chuyến (Delayed)</option>
+                                <option value="BOARDING">Đang lên máy bay (Boarding)</option>
+                                <option value="DEPARTED">Đang bay (Departed)</option>
+                                <option value="ARRIVED">Đã hạ cánh (Arrived)</option>
+                                <option value="CANCELLED">Hủy chuyến (Cancelled)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Ghi Chú Chuyến Bay</label>
+                            <input type="text" th:field="*{notes}" class="form-control" placeholder="Ghi chú dịch vụ, xuất ăn, thời tiết...">
+                        </div>
+                    </div>
+
+                    <div class="mt-4 pt-2 border-top d-flex gap-2">
+                        <button type="submit" class="btn btn-primary-custom">
+                            <i class="bi bi-check2-circle me-1"></i> Lưu thông tin chuyến bay
+                        </button>
+                        <a th:href="@{/admin/flights}" class="btn btn-light border">Hủy bỏ</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+

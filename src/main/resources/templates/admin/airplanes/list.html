@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/header :: head('Quản Lý Đội Bay / Máy Bay')}"></head>
+<body>
+    <div th:replace="~{admin/fragments/sidebar :: sidebar}"></div>
+
+    <div class="main-wrapper">
+        <div th:replace="~{admin/fragments/navbar :: navbar}"></div>
+
+        <div class="content-area">
+            <div th:replace="~{admin/fragments/alerts :: alerts}"></div>
+
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold text-dark mb-1">Danh Sách Máy Bay (Đội Bay)</h4>
+                    <p class="text-secondary small mb-0">Quản lý đội tàu bay, số ghế và hãng chủ quản</p>
+                </div>
+                <a th:href="@{/admin/airplanes/create}" class="btn btn-primary-custom btn-sm">
+                    <i class="bi bi-plus-lg me-1"></i> Thêm máy bay mới
+                </a>
+            </div>
+
+            <div class="card-custom p-4">
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Số Hiệu Đăng Ký</th>
+                                <th>Dòng Máy Bay (Model)</th>
+                                <th>Hãng Hàng Không</th>
+                                <th>Tổng Số Ghế</th>
+                                <th>Trạng Thái</th>
+                                <th class="text-end">Thao Tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="p : ${airplanes}">
+                                <td th:text="${p.id}">1</td>
+                                <td>
+                                    <span class="badge bg-secondary-subtle text-dark border fs-6" th:text="${p.code}">VN-A891</span>
+                                </td>
+                                <td class="fw-bold text-dark" th:text="${p.model}">Boeing 787-9 Dreamliner</td>
+                                <td>
+                                    <span class="fw-semibold text-primary" th:text="${p.airline != null ? p.airline.name : 'N/A'}">Vietnam Airlines</span>
+                                </td>
+                                <td>
+                                    <span class="badge bg-info-subtle text-info fw-bold" th:text="${p.totalSeats} + ' ghế'">311 ghế</span>
+                                </td>
+                                <td>
+                                    <span th:if="${p.status == 'ACTIVE'}" class="badge bg-success-subtle text-success badge-status">SẴN SÀNG BAY</span>
+                                    <span th:unless="${p.status == 'ACTIVE'}" class="badge bg-warning-subtle text-warning badge-status">BẢO DƯỠNG</span>
+                                </td>
+                                <td class="text-end">
+                                    <a th:href="@{/admin/airplanes/edit/{id}(id=${p.id})}" class="btn btn-sm btn-outline-primary me-1">
+                                        <i class="bi bi-pencil-square"></i> Sửa
+                                    </a>
+                                    <a th:href="@{/admin/airplanes/delete/{id}(id=${p.id})}" class="btn btn-sm btn-outline-danger"
+                                       onclick="return confirm('Bạn có chắc muốn xóa máy bay này không?');">
+                                        <i class="bi bi-trash"></i> Xóa
+                                    </a>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+

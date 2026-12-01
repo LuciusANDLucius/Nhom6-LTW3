@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/header :: head('Thông Tin & Chi Phí Sân Bay')}"></head>
+<body>
+    <div th:replace="~{admin/fragments/sidebar :: sidebar}"></div>
+
+    <div class="main-wrapper">
+        <div th:replace="~{admin/fragments/navbar :: navbar}"></div>
+
+        <div class="content-area">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h4 class="fw-bold text-dark mb-1" th:text="${airport.id == null ? 'Thêm Sân Bay & Cấu Hình Lệ Phí Mới' : 'Cập Nhật Thông Tin & Chi Phí Sân Bay'}">Thêm Sân Bay</h4>
+                    <p class="text-secondary small mb-0">Cung cấp mã sân bay IATA và thiết lập định mức chi phí phục vụ hành khách, an ninh, hạ tầng tại cảng</p>
+                </div>
+                <a th:href="@{/admin/airports}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách
+                </a>
+            </div>
+
+            <div class="card-custom p-4 col-lg-9">
+                <form th:action="@{/admin/airports/save}" th:object="${airport}" method="post">
+                    <input type="hidden" th:field="*{id}">
+
+                    <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">
+                        <i class="bi bi-geo-alt-fill me-1"></i>1. Thông Tin Định Danh Cảng Hàng Không
+                    </h6>
+
+                    <div class="row mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Mã Sân Bay (IATA) <span class="text-danger">*</span></label>
+                            <input type="text" th:field="*{code}" class="form-control fw-bold" placeholder="SGN, HAN, DAD..." required maxlength="10" style="text-transform: uppercase;">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold">Tên Cảng Hàng Không <span class="text-danger">*</span></label>
+                            <input type="text" th:field="*{name}" class="form-control" placeholder="Ví dụ: Sân bay Quốc tế Tân Sơn Nhất" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Phân Nhóm Sân Bay <span class="text-danger">*</span></label>
+                            <select th:field="*{airportGroup}" class="form-select">
+                                <option value="GROUP_A">Nhóm A - Cảng Quốc tế trọng điểm</option>
+                                <option value="GROUP_B">Nhóm B - Cảng Nội địa / Khu vực chính</option>
+                                <option value="GROUP_C">Nhóm C - Cảng Địa phương</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Thành Phố / Tỉnh <span class="text-danger">*</span></label>
+                            <input type="text" th:field="*{city}" class="form-control" placeholder="Ví dụ: TP. Hồ Chí Minh" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Quốc Gia</label>
+                            <input type="text" th:field="*{country}" class="form-control" placeholder="Việt Nam">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Trạng Thái Khai Thác</label>
+                            <select th:field="*{status}" class="form-select">
+                                <option value="ACTIVE">Hoạt động bình thường</option>
+                                <option value="MAINTENANCE">Bảo trì / Đóng cửa tạm thời</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">
+                        <i class="bi bi-cash-coin me-1"></i>2. Cấu Hình Chi Phí & Lệ Phí Tại Sân Bay (VND / Hành Khách)
+                    </h6>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Phí Phục Vụ Hành Khách Tại Sân Bay (PSC / Thuế Sân Bay) <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" th:field="*{passengerServiceFee}" class="form-control fw-bold" step="5000" min="0" required>
+                                <span class="input-group-text">VND / khách</span>
+                            </div>
+                            <div class="form-text">Chuẩn Nhóm A: 100.000đ | Nhóm B: 80.000đ | Nhóm C: 60.000đ (Trẻ em giảm 50%).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Phí Soi Chiếu An Ninh Hành Khách & Hành Lý <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" th:field="*{securityScreeningFee}" class="form-control fw-bold" step="5000" min="0" required>
+                                <span class="input-group-text">VND / khách</span>
+                            </div>
+                            <div class="form-text">Phí đảm bảo an ninh soi chiếu trước khi lên tàu bay (Mặc định: 20.000đ).</div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Phí Dịch Vụ Hạ Tầng & Điều Hành Cất/Hạ Cánh <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" th:field="*{infrastructureFee}" class="form-control fw-bold" step="5000" min="0" required>
+                                <span class="input-group-text">VND / khách</span>
+                            </div>
+                            <div class="form-text">Phí khai thác đường băng, đài kiểm soát không lưu phân bổ tại sân bay.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Chi Phí Dịch Vụ Mặt Đất & Khai Thác Nhà Ga <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" th:field="*{groundServiceFee}" class="form-control fw-bold" step="5000" min="0" required>
+                                <span class="input-group-text">VND / khách</span>
+                            </div>
+                            <div class="form-text">Phí xe thang/ống lồng, băng chuyền hành lý và phục vụ mặt đất.</div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 pt-2 border-top d-flex gap-2">
+                        <button type="submit" class="btn btn-primary-custom">
+                            <i class="bi bi-check2-circle me-1"></i> Lưu thông tin & Cập nhật giá chuyến bay
+                        </button>
+                        <a th:href="@{/admin/airports}" class="btn btn-light border">Hủy bỏ</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
