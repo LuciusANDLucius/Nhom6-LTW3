@@ -1,14 +1,15 @@
 package com.example.flightservice.dto;
 
 import com.example.flightservice.model.Flight;
+import com.example.flightservice.model.PricingPolicy;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-// Chuyến bay trả ra ngoài: có thêm mã sân bay, số ghế còn trống và thông tin khai thác đồng bộ từ hãng
+// Chuyến bay trả ra ngoài: có mã sân bay, ghế trống, giá bán do sàn quyết định + phí + thuế ước tính và tiến trình bay từ hãng
 public class FlightDTO implements Serializable {   // Serializable để lưu vào cache Redis
-    private static final long serialVersionUID = 2L;
+    private static final long serialVersionUID = 3L;
 
     private Long id;
     private String externalId;
@@ -20,12 +21,17 @@ public class FlightDTO implements Serializable {   // Serializable để lưu v�
     private String arrivalAirportCode;
     private LocalDateTime departureTime;
     private LocalDateTime arrivalTime;
-    private BigDecimal price;
+    private BigDecimal price;                 // Giá vé do sàn quyết định (chưa gồm phí & thuế)
+    private BigDecimal airlineBaseFare;       // Giá gốc do hãng cung cấp
+    private BigDecimal platformPrice;         // Giá sàn đặt tay riêng (null nếu dùng % chung)
+    private BigDecimal estimatedFee;          // Tổng phí sàn + sân bay + quản trị (1 khách)
+    private BigDecimal estimatedTax;          // Thuế VAT ước tính (1 khách hạng Eco)
+    private BigDecimal estimatedTotalPrice;   // Tổng giá vé + phí + thuế (1 khách hạng Eco)
     private String status;
     private String statusReason;
     private int availableSeats;
-    private int availableBusinessSeats;   // ghế trống hạng thương gia (hàng 1-2)
-    private int availableEconomySeats;    // ghế trống hạng phổ thông
+    private int availableBusinessSeats;       // ghế trống hạng thương gia (hàng 1-2)
+    private int availableEconomySeats;        // ghế trống hạng phổ thông
     private String source;
     private String aircraftCode;
     private String aircraftType;
@@ -37,7 +43,8 @@ public class FlightDTO implements Serializable {   // Serializable để lưu v�
     private String operationNote;
 
     public static FlightDTO of(Flight f, String departureCode, String arrivalCode,
-                               int availableBusinessSeats, int availableEconomySeats) {
+                               int availableBusinessSeats, int availableEconomySeats,
+                               PricingPolicy policy) {
         FlightDTO dto = new FlightDTO();
         dto.id = f.getId();
         dto.externalId = f.getExternalId();
@@ -50,6 +57,15 @@ public class FlightDTO implements Serializable {   // Serializable để lưu v�
         dto.departureTime = f.getDepartureTime();
         dto.arrivalTime = f.getArrivalTime();
         dto.price = f.getPrice();
+        dto.airlineBaseFare = f.getAirlineBaseFare() != null ? f.getAirlineBaseFare() : f.getPrice();
+        dto.platformPrice = f.getPlatformPrice();
+        if (policy != null && f.getPrice() != null) {
+            long fee = policy.perPassengerTotalFees();
+            long tax = policy.estimateTaxForSingleEco(f.getPrice());
+            dto.estimatedFee = BigDecimal.valueOf(fee);
+            dto.estimatedTax = BigDecimal.valueOf(tax);
+            dto.estimatedTotalPrice = f.getPrice().add(dto.estimatedFee).add(dto.estimatedTax);
+        }
         dto.status = f.getStatus();
         dto.statusReason = f.getStatusReason();
         dto.availableBusinessSeats = availableBusinessSeats;
@@ -78,6 +94,11 @@ public class FlightDTO implements Serializable {   // Serializable để lưu v�
     public LocalDateTime getDepartureTime() { return departureTime; }
     public LocalDateTime getArrivalTime() { return arrivalTime; }
     public BigDecimal getPrice() { return price; }
+    public BigDecimal getAirlineBaseFare() { return airlineBaseFare; }
+    public BigDecimal getPlatformPrice() { return platformPrice; }
+    public BigDecimal getEstimatedFee() { return estimatedFee; }
+    public BigDecimal getEstimatedTax() { return estimatedTax; }
+    public BigDecimal getEstimatedTotalPrice() { return estimatedTotalPrice; }
     public String getStatus() { return status; }
     public String getStatusReason() { return statusReason; }
     public int getAvailableSeats() { return availableSeats; }

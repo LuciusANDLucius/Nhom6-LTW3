@@ -5,6 +5,7 @@ import com.example.bookingservice.dto.BookingRequest;
 import com.example.bookingservice.dto.ExchangeOptionsResponse;
 import com.example.bookingservice.dto.ExchangeRequest;
 import com.example.bookingservice.dto.PaymentRequest;
+import com.example.bookingservice.dto.PriceBreakdown;
 import com.example.bookingservice.service.BookingService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,12 @@ public class BookingController {
     @GetMapping
     public List<BookingDTO> getAll(@RequestHeader("X-User-Role") String role) {
         return service.getAll(role);
+    }
+
+    // Báo giá chi tiết do sàn tính: giá vé sàn + phí dịch vụ/quản trị + phí sân bay + thuế VAT + dịch vụ thêm
+    @PostMapping("/quote")
+    public PriceBreakdown quote(@RequestBody BookingRequest request) {
+        return service.quote(request);
     }
 
     // Bước 1: Tạo đơn giữ chỗ 10 phút (PENDING_PAYMENT)

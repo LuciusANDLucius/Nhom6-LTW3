@@ -65,6 +65,9 @@ export const flightApi = {
   // Tạo, sửa, đổi trạng thái, xóa chuyến bay do hãng bay làm ở trang /airline (Gateway chặn các thao tác này ở sàn)
   syncFromAirline: () => api.post('/flights/sync').then((res) => res.data),
   syncStatus: () => api.get('/flights/sync/status').then((res) => res.data),
+  // Sàn quyết định giá bán riêng cho từng chuyến (null = quay về công thức chung của sàn)
+  updatePlatformPrice: (id, platformPrice) =>
+    api.patch(`/flights/${id}/price`, { platformPrice }).then((res) => res.data),
   getSeats: (flightId) => api.get(`/flights/${flightId}/seats`).then((res) => res.data),
   // Giữ chỗ 10 phút chờ thanh toán & kiểm tra trạng thái giữ chỗ
   holdSeat: (seatId) => api.post(`/flights/seats/${seatId}/hold`).then((res) => res.data),
@@ -74,8 +77,14 @@ export const flightApi = {
     api.patch(`/flights/seats/${seatId}/status`, { status }).then((res) => res.data),
 };
 
+export const pricingApi = {
+  getPolicy: () => api.get('/pricing/policy').then((res) => res.data),
+  updatePolicy: (data) => api.put('/pricing/policy', data).then((res) => res.data),
+};
+
 export const bookingApi = {
   getAll: () => api.get('/bookings').then((res) => res.data),
+  quote: (data) => api.post('/bookings/quote', data).then((res) => res.data),
   // Bước 1: Tạo đơn giữ chỗ 10 phút (PENDING_PAYMENT)
   create: (data) => api.post('/bookings', data).then((res) => res.data),
   // Bước 2: Thanh toán trong thời hạn giữ chỗ 10 phút -> CONFIRMED

@@ -1,5 +1,7 @@
 package com.example.airlineapi.service;
 
+import com.example.airlineapi.dto.AircraftMonthlyScheduleResponse;
+import com.example.airlineapi.dto.AircraftMonthlyScheduleResponse.DailySchedule;
 import com.example.airlineapi.dto.AircraftScheduleResponse;
 import com.example.airlineapi.dto.AircraftSummary;
 import com.example.airlineapi.dto.CreateFlightRequest;
@@ -18,9 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Danh mục chuyến bay, đội tàu bay và tiến trình khai thác của hãng (lưu trong airline_db).
@@ -139,6 +146,71 @@ public class FlightCatalogService {
                 active != null ? active.operationPhase() : OperationPhase.SCHEDULED.name(),
                 active != null ? active.operationPhaseLabel() : OperationPhase.SCHEDULED.label(),
                 legs);
+    }
+
+    /** Lịch trình hằng tháng của 1 máy bay cụ thể (VD: VN-A601 trong tháng 2027-01), gom nhóm theo từng ngày. */
+    @Transactional(readOnly = true)
+    public AircraftMonthlyScheduleResponse getAircraftMonthlySchedule(String aircraftCode, YearMonth month) {
+        if (aircraftCode == null || aircraftCode.isBlank()) {
+            throw new BadRequestException("Cần nhập mã máy bay (VD: VN-A601)");
+        }
+        String code = aircraftCode.trim().toUpperCase();
+        YearMonth targetMonth = month != null ? month : YearMonth.now();
+        LocalDate start = targetMonth.atDay(1);
+        LocalDate end = targetMonth.atEndOfMonth();
+
+        List<FlightRecord> records = repository
+                .findByAircraftCodeAndFlightDateBetweenOrderByFlightDateAscLegSequenceAscDepartureTimeAsc(code, start, end);
+        FlightGenerator.AircraftSpec spec = generator.findAircraft(code);
+        if (spec == null && records.isEmpty()) {
+            throw new NotFoundException("Không tìm thấy máy bay " + code);
+        }
+
+        String aircraftType = spec != null ? spec.type()
+                : records.stream().map(FlightRecord::getAircraftType)
+                        .filter(t -> t != null && !t.isBlank()).findFirst().orElse("Unknown");
+        String homeBase = spec != null ? spec.homeBase() : "";
+
+        Map<LocalDate, List<FlightData>> byDate = new LinkedHashMap<>();
+        for (FlightRecord r : records) {
+            byDate.computeIfAbsent(r.getFlightDate(), d -> new ArrayList<>()).add(r.toData());
+        }
+
+        List<DailySchedule> days = new ArrayList<>();
+        int totalLegs = 0;
+        int delayedLegs = 0;
+        int cancelledLegs = 0;
+        long totalMinutes = 0;
+
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            List<FlightData> dayLegs = byDate.getOrDefault(d, List.of());
+            int dTotal = dayLegs.size();
+            int dDelayed = (int) dayLegs.stream().filter(FlightData::delayed).count();
+            int dCancelled = (int) dayLegs.stream().filter(f -> "CANCELLED".equals(f.status())).count();
+            long dMinutes = dayLegs.stream()
+                    .filter(f -> !"CANCELLED".equals(f.status()))
+                    .mapToLong(f -> Math.max(0, Duration.between(f.departureTime(), f.arrivalTime()).toMinutes()))
+                    .sum();
+            String routes = dayLegs.stream()
+                    .map(f -> f.from() + "→" + f.to())
+                    .distinct()
+                    .collect(Collectors.joining(", "));
+
+            days.add(new DailySchedule(d, d.getDayOfWeek().name(), dTotal, dDelayed, dCancelled, dMinutes, routes, dayLegs));
+            totalLegs += dTotal;
+            delayedLegs += dDelayed;
+            cancelledLegs += dCancelled;
+            totalMinutes += dMinutes;
+        }
+
+        int scheduledLegs = Math.max(0, totalLegs - delayedLegs - cancelledLegs);
+        double onTimeRate = totalLegs == 0 ? 100.0 : Math.round((scheduledLegs * 1000.0) / totalLegs) / 10.0;
+        double totalHours = Math.round((totalMinutes / 60.0) * 10.0) / 10.0;
+
+        return new AircraftMonthlyScheduleResponse(
+                code, aircraftType, homeBase, targetMonth.toString(), start, end,
+                byDate.size(), totalLegs, scheduledLegs, delayedLegs, cancelledLegs,
+                onTimeRate, totalMinutes, totalHours, days);
     }
 
     private FlightData pickActiveLeg(List<FlightData> legs) {

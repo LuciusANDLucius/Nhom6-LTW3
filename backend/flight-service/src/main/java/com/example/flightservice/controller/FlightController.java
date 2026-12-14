@@ -76,6 +76,17 @@ public class FlightController {
         return service.updateStatus(id, body.get("status"));
     }
 
+    // Sàn quyết định giá bán riêng cho từng chuyến (chỉ ADMIN sàn, được Gateway cho phép)
+    @PatchMapping("/{id}/price")
+    public FlightDTO updatePlatformPrice(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Object raw = body == null ? null : body.get("platformPrice");
+        java.math.BigDecimal customPrice = null;
+        if (raw != null && !raw.toString().isBlank()) {
+            customPrice = new java.math.BigDecimal(raw.toString().trim());
+        }
+        return service.updatePlatformPrice(id, customPrice);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

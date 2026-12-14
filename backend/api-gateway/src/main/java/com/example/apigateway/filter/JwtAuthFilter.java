@@ -88,8 +88,11 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                 && (path.equals("/api/users/login") || path.equals("/api/users/register"))) {
             return true;
         }
-        if (HttpMethod.GET.equals(method) && path.equals("/api/price-compare/status")) {
-            return true;   // chỉ cho biết tính năng so sánh giá có bật hay không
+        if (HttpMethod.GET.equals(method) && (path.equals("/api/price-compare/status") || path.equals("/api/pricing/policy"))) {
+            return true;   // trạng thái so sánh giá & biểu phí/thuế hiện hành của sàn
+        }
+        if (HttpMethod.POST.equals(method) && path.equals("/api/bookings/quote")) {
+            return true;   // báo giá chi tiết vé + phí + thuế trước khi đặt
         }
         // Kiểm tra trạng thái giữ ghế 10p cần JWT để xác định chính chủ (X-User-Id)
         if (path.matches("/api/flights/seats/\\d+/hold")) {
@@ -116,8 +119,8 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
         if (path.matches("/api/flights/seats/\\d+/hold")) {
             return false;
         }
-        if (path.startsWith("/api/flights") || path.startsWith("/api/airports")) {
-            return true; // đến đây thì không phải GET công khai
+        if (path.startsWith("/api/flights") || path.startsWith("/api/airports") || path.startsWith("/api/pricing")) {
+            return true; // đến đây thì không phải GET công khai (VD: sửa giá bán sàn, cấu hình phí/thuế, sync)
         }
         if (HttpMethod.POST.equals(method) && (path.equals("/api/notifications") || path.equals("/api/notifications/"))) {
             return true;

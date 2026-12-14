@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { airlineAuth, getAirlineError } from '../../api/airlineClient';
 
 // Đăng nhập của nhân viên hãng bay (tài khoản riêng của airline-api, không phải tài khoản của sàn)
-export default function AirlineLogin({ onLoginSuccess, onBackToHome }) {
+export default function AirlineLogin({ onLoginSuccess, onBackToHome, onOpenPublicCheckIn }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -68,13 +68,31 @@ export default function AirlineLogin({ onLoginSuccess, onBackToHome }) {
           </button>
         </form>
 
-        <button
-          type="button"
-          onClick={onBackToHome}
-          className="mt-5 w-full text-center text-xs font-medium text-slate-500 hover:text-vj-red"
-        >
-          ← Về trang chủ Vi Vu Air
-        </button>
+        <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-[11px] text-slate-500">
+          <div className="font-bold text-slate-700">Tài khoản mẫu theo vai trò:</div>
+          <div>• Quản trị hãng: <code className="text-slate-700">admin@vivuair.vn</code> / <code>airline123</code></div>
+          <div>• Điều hành bay: <code className="text-slate-700">operator@vivuair.vn</code> / <code>operator123</code></div>
+          <div>• Quầy Check-in: <code className="text-slate-700">checkin@vivuair.vn</code> / <code>checkin123</code></div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-2">
+          {onOpenPublicCheckIn && (
+            <button
+              type="button"
+              onClick={onOpenPublicCheckIn}
+              className="w-full rounded-xl border border-amber-300 bg-amber-50 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
+            >
+              🪪 Trang Online Check-in dành cho hành khách →
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className="w-full text-center text-xs font-medium text-slate-500 hover:text-vj-red"
+          >
+            ← Về sàn đặt vé Vi Vu Air
+          </button>
+        </div>
       </div>
     </div>
   );

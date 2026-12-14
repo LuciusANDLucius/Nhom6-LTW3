@@ -66,13 +66,21 @@ export const airlineAuth = {
 
 export const airlineApi = {
   airports: () => api.get('/airports').then((res) => res.data),
-  // Đội tàu bay và lịch chặng hằng ngày của từng máy bay (delay, tiến trình khai thác)
+  // Dashboard tổng quan hãng bay (theo ngày & tháng)
+  dashboard: (params) => api.get('/admin/dashboard', { params }).then((res) => res.data),
+  // Đội tàu bay và lịch chặng hằng ngày / hằng tháng của từng máy bay (delay, tiến trình khai thác)
   aircraft: (date) =>
     api.get('/aircraft', { params: date ? { date } : undefined }).then((res) => res.data),
   aircraftSchedule: (aircraftCode, date) =>
     api
       .get(`/aircraft/${encodeURIComponent(aircraftCode)}/schedule`, {
         params: date ? { date } : undefined,
+      })
+      .then((res) => res.data),
+  aircraftMonthlySchedule: (aircraftCode, month) =>
+    api
+      .get(`/aircraft/${encodeURIComponent(aircraftCode)}/schedule/monthly`, {
+        params: month ? { month } : undefined,
       })
       .then((res) => res.data),
   // Quản lý chuyến bay & tiến trình khai thác (AIRLINE_ADMIN / FLIGHT_OPERATOR)

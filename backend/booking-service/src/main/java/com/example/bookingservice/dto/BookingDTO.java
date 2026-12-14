@@ -20,6 +20,10 @@ public class BookingDTO {
     private LocalDateTime departureTime;
     private LocalDateTime arrivalTime;
     private String fareClass;
+    private BigDecimal baseTicketPrice;
+    private BigDecimal serviceFeeAmount;
+    private BigDecimal airportFeeAmount;
+    private BigDecimal taxAmount;
     private BigDecimal servicesAmount;
     private String contactEmail;
     private String contactPhone;
@@ -54,6 +58,10 @@ public class BookingDTO {
         dto.departureTime = b.getDepartureTime();
         dto.arrivalTime = b.getArrivalTime();
         dto.fareClass = b.getFareClass();
+        dto.baseTicketPrice = b.getBaseTicketPrice();
+        dto.serviceFeeAmount = b.getServiceFeeAmount();
+        dto.airportFeeAmount = b.getAirportFeeAmount();
+        dto.taxAmount = b.getTaxAmount();
         dto.servicesAmount = b.getServicesAmount();
         dto.contactEmail = b.getContactEmail();
         dto.contactPhone = b.getContactPhone();
@@ -93,6 +101,10 @@ public class BookingDTO {
     public LocalDateTime getDepartureTime() { return departureTime; }
     public LocalDateTime getArrivalTime() { return arrivalTime; }
     public String getFareClass() { return fareClass; }
+    public BigDecimal getBaseTicketPrice() { return baseTicketPrice; }
+    public BigDecimal getServiceFeeAmount() { return serviceFeeAmount; }
+    public BigDecimal getAirportFeeAmount() { return airportFeeAmount; }
+    public BigDecimal getTaxAmount() { return taxAmount; }
     public BigDecimal getServicesAmount() { return servicesAmount; }
     public String getContactEmail() { return contactEmail; }
     public String getContactPhone() { return contactPhone; }

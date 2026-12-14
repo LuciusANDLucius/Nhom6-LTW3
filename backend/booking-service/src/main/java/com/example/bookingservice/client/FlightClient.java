@@ -41,4 +41,8 @@ public interface FlightClient {
     // Nhả ghế đang giữ (khi hủy đơn hoặc quá 10 phút chưa thanh toán)
     @DeleteMapping("/api/flights/seats/{seatId}/hold")
     void releaseSeat(@PathVariable("seatId") Long seatId, @RequestHeader("X-User-Id") Long userId);
+
+    // Lấy biểu phí dịch vụ, phí sân bay và thuế VAT do sàn cấu hình
+    @GetMapping("/api/pricing/policy")
+    PricingPolicyInfo getPricingPolicy();
 }

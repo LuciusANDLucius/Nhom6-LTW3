@@ -30,7 +30,7 @@ spring:
         - id: flight-service
           uri: lb://flight-service
           predicates:
-            - Path=/api/flights/**, /api/airports/**, /api/price-compare/**
+            - Path=/api/flights/**, /api/airports/**, /api/price-compare/**, /api/pricing/**
         - id: booking-service
           uri: lb://booking-service
           predicates:

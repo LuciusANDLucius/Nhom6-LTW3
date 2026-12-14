@@ -42,6 +42,7 @@ public class FlightSyncService {
     private final AirportRepository airportRepository;
     private final FlightService flightService;
     private final ScenarioSeatRules seatRules;
+    private final PricingPolicyService pricingPolicyService;
     private final CircuitBreakerRegistry circuitBreakerRegistry;
 
     @Value("${flight.provider.mode:rest}")
@@ -55,6 +56,7 @@ public class FlightSyncService {
     public FlightSyncService(RestFlightDataProvider restProvider, SampleFlightDataProvider sampleProvider,
                              FlightRepository flightRepository, AirportRepository airportRepository,
                              FlightService flightService, ScenarioSeatRules seatRules,
+                             PricingPolicyService pricingPolicyService,
                              CircuitBreakerRegistry circuitBreakerRegistry) {
         this.restProvider = restProvider;
         this.sampleProvider = sampleProvider;
@@ -62,6 +64,7 @@ public class FlightSyncService {
         this.airportRepository = airportRepository;
         this.flightService = flightService;
         this.seatRules = seatRules;
+        this.pricingPolicyService = pricingPolicyService;
         this.circuitBreakerRegistry = circuitBreakerRegistry;
     }
 
@@ -234,7 +237,14 @@ public class FlightSyncService {
         flight.setArrivalAirportId(arr.getId());
         flight.setDepartureTime(f.departureTime());
         flight.setArrivalTime(f.arrivalTime());
-        flight.setPrice(BigDecimal.valueOf(f.baseFare()));
+        BigDecimal airlineFare = BigDecimal.valueOf(f.baseFare());
+        flight.setAirlineBaseFare(airlineFare);
+        // Sàn quyết định giá bán: nếu admin sàn đã ấn định platformPrice riêng thì giữ nguyên, ngược lại tính theo % của sàn
+        if (flight.getPlatformPrice() != null) {
+            flight.setPrice(flight.getPlatformPrice());
+        } else {
+            flight.setPrice(pricingPolicyService.getCurrent().computePlatformFare(airlineFare));
+        }
         flight.setStatus(status);
         flight.setStatusReason(f.statusReason());
         flight.setSource(source);

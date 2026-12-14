@@ -3,11 +3,17 @@ import { airlineApi, getAirlineError } from '../../api/airlineClient';
 import { Avatar, EmptyRow, Notice, StatusBadge } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
 
-// Quản lý tài khoản nhân viên hãng bay: xem, thêm, đặt lại mật khẩu, xóa.
+const ROLES = [
+  { id: 'AIRLINE_ADMIN', label: 'AIRLINE_ADMIN · Quản trị hãng' },
+  { id: 'FLIGHT_OPERATOR', label: 'FLIGHT_OPERATOR · Điều hành bay' },
+  { id: 'CHECKIN_STAFF', label: 'CHECKIN_STAFF · Nhân viên Check-in' },
+];
+
+// Quản lý tài khoản và phân quyền vai trò nhân viên hãng bay (chỉ AIRLINE_ADMIN)
 export default function AirlineUsersPage({ currentEmail }) {
   const [users, setUsers] = useState([]);
   const [notice, setNotice] = useState(null);
-  const [form, setForm] = useState({ fullName: '', email: '', password: '' });
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'FLIGHT_OPERATOR' });
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -39,8 +45,16 @@ export default function AirlineUsersPage({ currentEmail }) {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    const ok = await run(() => airlineApi.createUser(form), `Đã tạo tài khoản ${form.email}.`);
-    if (ok) setForm({ fullName: '', email: '', password: '' });
+    const ok = await run(
+      () => airlineApi.createUser(form),
+      `Đã tạo tài khoản ${form.email} (${form.role}).`
+    );
+    if (ok) setForm({ fullName: '', email: '', password: '', role: 'FLIGHT_OPERATOR' });
+  };
+
+  const handleRoleChange = (u, nextRole) => {
+    if (nextRole === u.role) return;
+    run(() => airlineApi.changeRole(u.id, nextRole), `Đã đổi vai trò của ${u.email} sang ${nextRole}.`);
   };
 
   const handleReset = (u) => {
@@ -62,7 +76,7 @@ export default function AirlineUsersPage({ currentEmail }) {
         </Notice>
       )}
 
-      <form onSubmit={handleCreate} className="adm-card grid grid-cols-1 gap-3 p-5 md:grid-cols-4">
+      <form onSubmit={handleCreate} className="adm-card grid grid-cols-1 gap-3 p-5 md:grid-cols-5">
         <input
           required
           placeholder="Họ tên"
@@ -87,6 +101,17 @@ export default function AirlineUsersPage({ currentEmail }) {
           onChange={(e) => setForm({ ...form, password: e.target.value })}
           className="adm-input"
         />
+        <select
+          value={form.role}
+          onChange={(e) => setForm({ ...form, role: e.target.value })}
+          className="adm-input"
+        >
+          {ROLES.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </select>
         <button type="submit" disabled={saving} className="adm-btn-primary">
           + Thêm tài khoản
         </button>
@@ -98,7 +123,8 @@ export default function AirlineUsersPage({ currentEmail }) {
             <tr>
               <th>ID</th>
               <th>Nhân viên</th>
-              <th>Vai trò</th>
+              <th>Vai trò hiện tại</th>
+              <th>Đổi vai trò</th>
               <th>Ngày tạo</th>
               <th className="text-right">Thao tác</th>
             </tr>
@@ -122,6 +148,20 @@ export default function AirlineUsersPage({ currentEmail }) {
                 <td>
                   <StatusBadge status={u.role} />
                 </td>
+                <td>
+                  <select
+                    value={u.role}
+                    disabled={saving || u.email === currentEmail}
+                    onChange={(e) => handleRoleChange(u, e.target.value)}
+                    className="adm-input text-xs"
+                  >
+                    {ROLES.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.id}
+                      </option>
+                    ))}
+                  </select>
+                </td>
                 <td className="whitespace-nowrap text-xs text-slate-500">{formatDateTime(u.createdAt) || '-'}</td>
                 <td className="space-x-1.5 whitespace-nowrap text-right">
                   <button type="button" onClick={() => handleReset(u)} className="adm-btn-ghost">
@@ -135,7 +175,7 @@ export default function AirlineUsersPage({ currentEmail }) {
                 </td>
               </tr>
             ))}
-            {users.length === 0 && <EmptyRow colSpan={5} icon="👤" text="Chưa có tài khoản." />}
+            {users.length === 0 && <EmptyRow colSpan={6} icon="👤" text="Chưa có tài khoản." />}
           </tbody>
         </table>
       </div>

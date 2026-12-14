@@ -1,22 +1,75 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AIRLINE_UNAUTHORIZED_EVENT, airlineAuth } from '../../api/airlineClient';
-import { Avatar } from '../../components/adminUi';
+import { Avatar, StatusBadge } from '../../components/adminUi';
 import AirlineAuditPage from './AirlineAuditPage';
+import AirlineDashboardPage from './AirlineDashboardPage';
+import AirlineFleetPage from './AirlineFleetPage';
 import AirlineFlightsPage from './AirlineFlightsPage';
 import AirlineLogin from './AirlineLogin';
+import AirlineStaffCheckInPage from './AirlineStaffCheckInPage';
 import AirlineUsersPage from './AirlineUsersPage';
 
-const TABS = [
-  { id: 'flights', label: 'Chuyến bay', icon: '✈️', desc: 'Tạo, sửa, hoãn, hủy chuyến — sàn nhận thay đổi ngay' },
-  { id: 'audit', label: 'Nhật ký thao tác', icon: '📋', desc: 'Lịch sử thao tác của nhân viên hãng' },
-  { id: 'users', label: 'Tài khoản', icon: '👤', desc: 'Quản lý nhân viên được đăng nhập cổng này' },
+const ALL_TABS = [
+  {
+    id: 'dashboard',
+    label: 'Tổng quan hãng',
+    icon: '📊',
+    desc: 'Dashboard khai thác ngày/tháng, tiến trình bay, đội tàu bay và check-in',
+    roles: ['AIRLINE_ADMIN', 'FLIGHT_OPERATOR', 'CHECKIN_STAFF'],
+  },
+  {
+    id: 'fleet',
+    label: 'Đội tàu bay & Lịch',
+    icon: '🛫',
+    desc: 'Lịch trình hằng ngày & hằng tháng của từng máy bay tới 10/02/2027',
+    roles: ['AIRLINE_ADMIN', 'FLIGHT_OPERATOR', 'CHECKIN_STAFF'],
+  },
+  {
+    id: 'flights',
+    label: 'Chuyến bay',
+    icon: '✈️',
+    desc: 'Điều hành lịch bay, hoãn/hủy và tiến trình khai thác (sàn quyết định giá bán + phí + thuế)',
+    roles: ['AIRLINE_ADMIN', 'FLIGHT_OPERATOR', 'CHECKIN_STAFF'],
+  },
+  {
+    id: 'checkin',
+    label: 'Quầy Check-in hãng',
+    icon: '🪪',
+    desc: 'Thủ tục check-in tại quầy hãng, cấp thẻ lên máy bay và xác nhận lên tàu bay',
+    roles: ['AIRLINE_ADMIN', 'CHECKIN_STAFF'],
+  },
+  {
+    id: 'audit',
+    label: 'Nhật ký thao tác',
+    icon: '📋',
+    desc: 'Lịch sử điều hành và thao tác của nhân viên hãng',
+    roles: ['AIRLINE_ADMIN', 'FLIGHT_OPERATOR'],
+  },
+  {
+    id: 'users',
+    label: 'Tài khoản & Vai trò',
+    icon: '👤',
+    desc: 'Phân quyền AIRLINE_ADMIN, FLIGHT_OPERATOR và CHECKIN_STAFF',
+    roles: ['AIRLINE_ADMIN'],
+  },
 ];
 
-// Cổng quản trị của HÃNG BAY (/airline): đăng nhập riêng, gọi thẳng airline-api.
-// Tách khỏi trang admin của sàn (/admin): sàn chỉ đồng bộ dữ liệu từ hãng, không tự sửa lịch bay.
-export default function AirlineApp({ onBackToHome }) {
+// Cổng quản trị của HÃNG BAY (/airline): đăng nhập riêng, phân quyền rõ theo vai trò, gọi thẳng airline-api.
+export default function AirlineApp({ onBackToHome, onOpenPublicCheckIn }) {
   const [user, setUser] = useState(() => airlineAuth.currentUser());
-  const [tab, setTab] = useState('flights');
+  const [tab, setTab] = useState('dashboard');
+  const [fleetNav, setFleetNav] = useState({ aircraft: 'VN-A601', view: 'daily', date: null, month: null });
+
+  const allowedTabs = useMemo(() => {
+    const role = user?.role || 'AIRLINE_ADMIN';
+    return ALL_TABS.filter((t) => t.roles.includes(role));
+  }, [user]);
+
+  useEffect(() => {
+    if (user && !allowedTabs.some((t) => t.id === tab)) {
+      setTab(allowedTabs[0]?.id || 'dashboard');
+    }
+  }, [user, allowedTabs, tab]);
 
   // Token hết hạn: airlineClient đã xóa phiên, quay về màn đăng nhập
   useEffect(() => {
@@ -30,11 +83,28 @@ export default function AirlineApp({ onBackToHome }) {
     setUser(null);
   };
 
+  const handleOpenAircraft = (aircraftCode, view, dateOrMonth) => {
+    setFleetNav({
+      aircraft: aircraftCode,
+      view,
+      date: view === 'daily' ? dateOrMonth : null,
+      month: view === 'monthly' ? dateOrMonth : null,
+    });
+    setTab('fleet');
+  };
+
   if (!user) {
-    return <AirlineLogin onLoginSuccess={setUser} onBackToHome={onBackToHome} />;
+    return (
+      <AirlineLogin
+        onLoginSuccess={setUser}
+        onBackToHome={onBackToHome}
+        onOpenPublicCheckIn={onOpenPublicCheckIn}
+      />
+    );
   }
 
-  const current = TABS.find((t) => t.id === tab);
+  const current = allowedTabs.find((t) => t.id === tab) || allowedTabs[0];
+  const canOperate = user.role === 'AIRLINE_ADMIN' || user.role === 'FLIGHT_OPERATOR';
 
   return (
     <div className="flex min-h-screen bg-slate-100">
@@ -49,9 +119,11 @@ export default function AirlineApp({ onBackToHome }) {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-4">
-          <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-500">Quản lý</div>
-          {TABS.map((t) => (
+        <nav className="flex-1 space-y-1 overflow-y-auto p-4">
+          <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+            Vận hành hãng
+          </div>
+          {allowedTabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -63,24 +135,35 @@ export default function AirlineApp({ onBackToHome }) {
               }`}
             >
               <span className="text-base">{t.icon}</span>
-              {t.label}
+              <span>{t.label}</span>
             </button>
           ))}
         </nav>
 
-        <div className="space-y-3 border-t border-white/10 p-4">
+        <div className="space-y-2.5 border-t border-white/10 p-4">
+          <button
+            type="button"
+            onClick={onOpenPublicCheckIn}
+            className="flex w-full items-center justify-between rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+          >
+            <span>🪪 Online Check-in hãng</span>
+            <span>→</span>
+          </button>
           <button
             type="button"
             onClick={onBackToHome}
             className="flex w-full items-center justify-between rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
           >
-            <span>← Về trang chủ</span>
+            <span>← Về sàn đặt vé</span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 pt-1">
             <Avatar name={user.fullName || user.email} />
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-white">{user.fullName || 'Nhân viên hãng'}</div>
               <div className="truncate text-[11px] text-slate-400">{user.email}</div>
+              <div className="mt-1">
+                <StatusBadge status={user.role} />
+              </div>
             </div>
           </div>
         </div>
@@ -89,7 +172,9 @@ export default function AirlineApp({ onBackToHome }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-8 py-4 backdrop-blur">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-vj-red">Cổng quản trị hãng bay</div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-vj-red">
+              Cổng quản trị hãng bay · {user.role}
+            </div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{current?.label}</h1>
             <p className="text-xs text-slate-500">{current?.desc}</p>
           </div>
@@ -99,7 +184,20 @@ export default function AirlineApp({ onBackToHome }) {
         </header>
 
         <main className="flex-1 space-y-5 overflow-y-auto p-8">
-          {tab === 'flights' && <AirlineFlightsPage />}
+          {tab === 'dashboard' && (
+            <AirlineDashboardPage onOpenAircraft={handleOpenAircraft} onNavigate={setTab} />
+          )}
+          {tab === 'fleet' && (
+            <AirlineFleetPage
+              initialAircraft={fleetNav.aircraft}
+              initialView={fleetNav.view}
+              initialDate={fleetNav.date}
+              initialMonth={fleetNav.month}
+              canOperate={canOperate}
+            />
+          )}
+          {tab === 'flights' && <AirlineFlightsPage canOperate={canOperate} />}
+          {tab === 'checkin' && <AirlineStaffCheckInPage />}
           {tab === 'audit' && <AirlineAuditPage />}
           {tab === 'users' && <AirlineUsersPage currentEmail={user.email} />}
         </main>

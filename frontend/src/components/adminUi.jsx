@@ -23,13 +23,29 @@ const STATUS_TONE = {
   DELAYED: ['amber', 'Hoãn'],
   CANCELLED: ['red', 'Đã hủy'],
   CANCELLED_BY_AIRLINE: ['red', 'Hãng hủy'],
+  PENDING_PAYMENT: ['amber', 'Chờ thanh toán (10p)'],
+  EXPIRED: ['gray', 'Hết hạn giữ chỗ'],
   CONFIRMED: ['green', 'Đã xác nhận'],
   AVAILABLE: ['green', 'Còn trống'],
   HELD: ['amber', 'Đang giữ'],
   BOOKED: ['red', 'Đã đặt'],
-  ADMIN: ['red', 'Quản trị'],
+  ADMIN: ['red', 'Quản trị sàn'],
   AIRLINE_ADMIN: ['red', 'Quản trị hãng'],
+  FLIGHT_OPERATOR: ['indigo', 'Điều hành bay'],
+  CHECKIN_STAFF: ['blue', 'Nhân viên Check-in'],
   USER: ['gray', 'Khách hàng'],
+  // Trạng thái check-in hãng
+  NOT_CHECKED_IN: ['gray', 'Chưa check-in'],
+  CHECKED_IN: ['blue', 'Đã check-in'],
+  BOARDED: ['green', 'Đã lên máy bay'],
+  ACTIVE: ['green', 'Còn hiệu lực'],
+  // Tiến trình khai thác máy bay
+  REFUELING: ['amber', 'Đang nạp nhiên liệu'],
+  BOARDING: ['blue', 'Đang lên máy bay'],
+  PREPARING_TAKEOFF: ['indigo', 'Chuẩn bị cất cánh'],
+  DEPARTING: ['amber', 'Đang khởi hành'],
+  IN_FLIGHT: ['blue', 'Đang bay'],
+  LANDED: ['green', 'Đã hạ cánh'],
 };
 
 export function Badge({ tone = 'gray', children }) {

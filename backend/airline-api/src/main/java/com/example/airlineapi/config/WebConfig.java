@@ -115,6 +115,11 @@ public class WebConfig implements WebMvcConfigurer {
             return;   // AIRLINE_ADMIN có toàn quyền
         }
 
+        // Dashboard tổng quan hãng bay: cả 3 vai trò đều được xem
+        if (path.startsWith("/v1/admin/dashboard") && "GET".equalsIgnoreCase(method)) {
+            return;
+        }
+
         // Quản lý tài khoản nhân viên & cấu hình chaos: CHỈ AIRLINE_ADMIN
         if (path.startsWith("/v1/admin/users") || path.startsWith("/v1/admin/chaos")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,

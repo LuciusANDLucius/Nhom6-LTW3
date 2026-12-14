@@ -16,6 +16,8 @@ public interface CheckInRepository extends JpaRepository<CheckInRecord, Long> {
     List<CheckInRecord> findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(
             String flightNumber, LocalDate flightDate);
 
+    List<CheckInRecord> findByFlightDateOrderByIdAsc(LocalDate flightDate);
+
     long countByFlightNumberAndFlightDateAndCheckinStatusIn(
             String flightNumber, LocalDate flightDate, Collection<String> statuses);
 }

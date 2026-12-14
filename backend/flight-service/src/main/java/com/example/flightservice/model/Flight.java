@@ -23,7 +23,16 @@ public class Flight {
 
     private LocalDateTime arrivalTime;
 
+    // Giá bán chính thức do SÀN quyết định (= platformPrice nếu sàn tự đặt, ngược lại tính từ airlineBaseFare + biên độ sàn)
     private BigDecimal price;
+
+    // Giá gốc đồng bộ từ hãng bay (airline-api)
+    @Column(name = "airline_base_fare")
+    private BigDecimal airlineBaseFare;
+
+    // Giá bán riêng do admin sàn ấn định cho chuyến này (null = dùng công thức chung của sàn)
+    @Column(name = "platform_price")
+    private BigDecimal platformPrice;
 
     private String status;
 
@@ -83,6 +92,12 @@ public class Flight {
 
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
+
+    public BigDecimal getAirlineBaseFare() { return airlineBaseFare; }
+    public void setAirlineBaseFare(BigDecimal airlineBaseFare) { this.airlineBaseFare = airlineBaseFare; }
+
+    public BigDecimal getPlatformPrice() { return platformPrice; }
+    public void setPlatformPrice(BigDecimal platformPrice) { this.platformPrice = platformPrice; }
 
     public String getExternalId() { return externalId; }
     public void setExternalId(String externalId) { this.externalId = externalId; }

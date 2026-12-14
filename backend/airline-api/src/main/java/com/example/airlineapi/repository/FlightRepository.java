@@ -21,5 +21,8 @@ public interface FlightRepository extends JpaRepository<FlightRecord, Long> {
     List<FlightRecord> findByAircraftCodeAndFlightDateOrderByLegSequenceAscDepartureTimeAsc(
             String aircraftCode, LocalDate flightDate);
 
+    List<FlightRecord> findByAircraftCodeAndFlightDateBetweenOrderByFlightDateAscLegSequenceAscDepartureTimeAsc(
+            String aircraftCode, LocalDate from, LocalDate to);
+
     List<FlightRecord> findByFlightDateOrderByDepartureTimeAsc(LocalDate flightDate);
 }

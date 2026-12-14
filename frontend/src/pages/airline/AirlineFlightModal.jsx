@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
 
 const INPUT = 'adm-input w-full';
+const AIRCRAFT_LIST = [
+  'VN-A601',
+  'VN-A602',
+  'VN-A603',
+  'VN-A604',
+  'VN-A605',
+  'VN-A606',
+];
 
-// Form tạo chuyến mới (flight === null) hoặc sửa giờ/giá một chuyến (flight có sẵn).
-// Hãng chỉ được sửa giờ đi, giờ đến và giá; số hiệu và tuyến cố định sau khi tạo.
+// Form tạo chuyến mới hoặc sửa giờ/máy bay/giá gốc hãng (giá bán lẻ + phí + thuế do sàn quyết định)
 export default function AirlineFlightModal({ flight, airports, saving, onSave, onClose }) {
   const editing = Boolean(flight);
   const [form, setForm] = useState(() =>
@@ -12,15 +19,19 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
           departureTime: (flight.departureTime || '').slice(0, 16),
           arrivalTime: (flight.arrivalTime || '').slice(0, 16),
           baseFare: flight.baseFare,
+          aircraftCode: flight.aircraftCode || 'VN-A601',
+          gate: flight.gate || 'G01',
         }
       : {
           flightNumber: '',
           airline: 'Vi Vu Air',
-          from: airports[0]?.code || '',
-          to: airports[1]?.code || airports[0]?.code || '',
+          from: airports[0]?.code || 'SGN',
+          to: airports[1]?.code || airports[0]?.code || 'HAN',
           departureTime: '',
           arrivalTime: '',
           baseFare: '',
+          aircraftCode: 'VN-A606',
+          gate: 'G01',
         }
   );
 
@@ -32,6 +43,8 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
       departureTime: form.departureTime,
       arrivalTime: form.arrivalTime,
       baseFare: Number(form.baseFare),
+      aircraftCode: form.aircraftCode,
+      gate: form.gate.trim().toUpperCase(),
     };
     if (!editing) {
       payload.flightNumber = form.flightNumber.trim().toUpperCase();
@@ -49,9 +62,7 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
           {editing ? `Sửa chuyến ${flight.flightNumber}` : 'Tạo chuyến bay mới'}
         </h3>
         <p className="mb-4 text-xs text-slate-500">
-          {editing
-            ? 'Chỉ sửa được giờ bay và giá. Sàn nhận thay đổi ngay qua RabbitMQ.'
-            : 'Chuyến mới sẽ được đẩy sang sàn bán vé ngay sau khi lưu.'}
+          Hãng quản lý lịch bay, tàu bay và giá gốc. Sàn bán vé sẽ nhận sự kiện qua RabbitMQ và tự áp giá bán + phí + thuế.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -101,6 +112,29 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
 
           <div className="grid grid-cols-2 gap-4">
             <div>
+              <label className="adm-label">Tàu bay khai thác</label>
+              <select value={form.aircraftCode} onChange={set('aircraftCode')} className={INPUT}>
+                {AIRCRAFT_LIST.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="adm-label">Cổng khởi hành</label>
+              <input
+                type="text"
+                value={form.gate}
+                onChange={(e) => setForm({ ...form, gate: e.target.value.toUpperCase() })}
+                placeholder="G01"
+                className={`${INPUT} uppercase`}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
               <label className="adm-label">Giờ cất cánh</label>
               <input
                 type="datetime-local"
@@ -123,7 +157,7 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
           </div>
 
           <div>
-            <label className="adm-label">Giá cơ bản (VND)</label>
+            <label className="adm-label">Giá gốc hãng cung cấp cho sàn (VND)</label>
             <input
               type="number"
               required
@@ -137,11 +171,7 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
           </div>
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="adm-btn-ghost px-4 py-2 text-sm"
-            >
+            <button type="button" onClick={onClose} className="adm-btn-ghost px-4 py-2 text-sm">
               Hủy bỏ
             </button>
             <button

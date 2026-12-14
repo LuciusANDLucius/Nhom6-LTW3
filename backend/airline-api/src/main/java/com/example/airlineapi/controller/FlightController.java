@@ -1,5 +1,6 @@
 package com.example.airlineapi.controller;
 
+import com.example.airlineapi.dto.AircraftMonthlyScheduleResponse;
 import com.example.airlineapi.dto.AircraftScheduleResponse;
 import com.example.airlineapi.dto.AircraftSummary;
 import com.example.airlineapi.dto.AirportData;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -95,6 +97,24 @@ public class FlightController {
             @PathVariable String aircraftCode,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return catalog.getAircraftSchedule(aircraftCode, date);
+    }
+
+    /** Lịch trình hằng tháng của 1 máy bay cụ thể (?month=YYYY-MM, mặc định tháng hiện tại). */
+    @GetMapping("/aircraft/{aircraftCode}/schedule/monthly")
+    public AircraftMonthlyScheduleResponse aircraftMonthlySchedule(
+            @PathVariable String aircraftCode,
+            @RequestParam(required = false) String month) {
+        YearMonth ym = parseYearMonth(month);
+        return catalog.getAircraftMonthlySchedule(aircraftCode, ym);
+    }
+
+    private YearMonth parseYearMonth(String raw) {
+        if (raw == null || raw.isBlank()) return YearMonth.now();
+        try {
+            return YearMonth.parse(raw.trim());
+        } catch (RuntimeException e) {
+            throw new BadRequestException("Định dạng tháng không hợp lệ, cần YYYY-MM (VD: 2027-01)");
+        }
     }
 
     private String normalize(String airportCode) {

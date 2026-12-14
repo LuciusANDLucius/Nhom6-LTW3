@@ -28,6 +28,19 @@ public class Booking {
 
     private BigDecimal servicesAmount;
 
+    // Bảng kê giá vé + phí + thuế do SÀN quyết định
+    @Column(name = "base_ticket_price")
+    private BigDecimal baseTicketPrice;
+
+    @Column(name = "service_fee_amount")
+    private BigDecimal serviceFeeAmount;
+
+    @Column(name = "airport_fee_amount")
+    private BigDecimal airportFeeAmount;
+
+    @Column(name = "tax_amount")
+    private BigDecimal taxAmount;
+
     private String contactEmail;
 
     private String contactPhone;
@@ -115,6 +128,18 @@ public class Booking {
 
     public BigDecimal getServicesAmount() { return servicesAmount; }
     public void setServicesAmount(BigDecimal servicesAmount) { this.servicesAmount = servicesAmount; }
+
+    public BigDecimal getBaseTicketPrice() { return baseTicketPrice; }
+    public void setBaseTicketPrice(BigDecimal baseTicketPrice) { this.baseTicketPrice = baseTicketPrice; }
+
+    public BigDecimal getServiceFeeAmount() { return serviceFeeAmount; }
+    public void setServiceFeeAmount(BigDecimal serviceFeeAmount) { this.serviceFeeAmount = serviceFeeAmount; }
+
+    public BigDecimal getAirportFeeAmount() { return airportFeeAmount; }
+    public void setAirportFeeAmount(BigDecimal airportFeeAmount) { this.airportFeeAmount = airportFeeAmount; }
+
+    public BigDecimal getTaxAmount() { return taxAmount; }
+    public void setTaxAmount(BigDecimal taxAmount) { this.taxAmount = taxAmount; }
 
     public String getContactEmail() { return contactEmail; }
     public void setContactEmail(String contactEmail) { this.contactEmail = contactEmail; }

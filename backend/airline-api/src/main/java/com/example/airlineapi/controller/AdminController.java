@@ -2,6 +2,7 @@ package com.example.airlineapi.controller;
 
 import com.example.airlineapi.config.WebConfig;
 import com.example.airlineapi.dto.AdminFlightResponse;
+import com.example.airlineapi.dto.AirlineDashboardResponse;
 import com.example.airlineapi.dto.AuditEntry;
 import com.example.airlineapi.dto.ChaosRequest;
 import com.example.airlineapi.dto.CreateFlightRequest;
@@ -11,6 +12,7 @@ import com.example.airlineapi.dto.StatusRequest;
 import com.example.airlineapi.dto.UpdateFlightRequest;
 import com.example.airlineapi.exception.BadRequestException;
 import com.example.airlineapi.messaging.AirlineEventPublisher;
+import com.example.airlineapi.service.AirlineDashboardService;
 import com.example.airlineapi.service.AuditLogService;
 import com.example.airlineapi.service.ChaosService;
 import com.example.airlineapi.service.FlightCatalogService;
@@ -20,10 +22,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 // Chỉ dành cho nội bộ hãng bay (và admin sàn khi được cấp khóa nội bộ): phân quyền rõ vai trò ở WebConfig.
-// - GET /flights: AIRLINE_ADMIN, FLIGHT_OPERATOR, CHECKIN_STAFF
+// - GET /dashboard, GET /flights: AIRLINE_ADMIN, FLIGHT_OPERATOR, CHECKIN_STAFF
 // - POST/PUT/PATCH /flights/**: AIRLINE_ADMIN, FLIGHT_OPERATOR
 // - GET /audit: AIRLINE_ADMIN, FLIGHT_OPERATOR
 // - /chaos: chỉ AIRLINE_ADMIN
@@ -31,16 +34,34 @@ import java.util.List;
 @RequestMapping("/v1/admin")
 public class AdminController {
     private final FlightCatalogService catalog;
+    private final AirlineDashboardService dashboardService;
     private final ChaosService chaos;
     private final AuditLogService audit;
     private final AirlineEventPublisher eventPublisher;
 
-    public AdminController(FlightCatalogService catalog, ChaosService chaos,
-                           AuditLogService audit, AirlineEventPublisher eventPublisher) {
+    public AdminController(FlightCatalogService catalog, AirlineDashboardService dashboardService,
+                           ChaosService chaos, AuditLogService audit, AirlineEventPublisher eventPublisher) {
         this.catalog = catalog;
+        this.dashboardService = dashboardService;
         this.chaos = chaos;
         this.audit = audit;
         this.eventPublisher = eventPublisher;
+    }
+
+    // Tổng quan Dashboard hãng bay theo ngày & tháng
+    @GetMapping("/dashboard")
+    public AirlineDashboardResponse dashboard(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) String month) {
+        YearMonth ym = null;
+        if (month != null && !month.isBlank()) {
+            try {
+                ym = YearMonth.parse(month.trim());
+            } catch (RuntimeException e) {
+                throw new BadRequestException("Định dạng tháng không hợp lệ, cần YYYY-MM");
+            }
+        }
+        return dashboardService.build(date, ym);
     }
 
     // Người thao tác: email trong JWT; nếu gọi bằng khóa nội bộ thì lấy từ header X-Admin-Actor (có thể trống)

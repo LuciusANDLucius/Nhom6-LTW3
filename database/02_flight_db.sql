@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS flights (
     arrival_airport_id   BIGINT        NOT NULL,
     departure_time       DATETIME      NOT NULL,
     arrival_time         DATETIME      NOT NULL,
-    price                DECIMAL(12,0) NOT NULL,
+    price                DECIMAL(12,0) NOT NULL,  -- giá bán chính thức do SÀN quyết định
+    airline_base_fare    DECIMAL(12,0),           -- giá gốc đồng bộ từ hãng bay
+    platform_price       DECIMAL(12,0),           -- giá riêng do admin sàn ấn định (NULL = dùng công thức chung của sàn)
     status               VARCHAR(20)   NOT NULL DEFAULT 'SCHEDULED', -- SCHEDULED | DELAYED | CANCELLED
     status_reason        VARCHAR(255),
     source               VARCHAR(20),                                -- AIRLINE_API | SCENARIO
@@ -43,6 +45,19 @@ CREATE TABLE IF NOT EXISTS seats (
     UNIQUE (flight_id, seat_number),
     FOREIGN KEY (flight_id) REFERENCES flights(id)
 );
+
+CREATE TABLE IF NOT EXISTS pricing_policy (
+    id                   BIGINT        PRIMARY KEY,
+    markup_percent       DECIMAL(5,2)  NOT NULL DEFAULT 5.00,    -- % điều chỉnh giá bán của sàn so với giá gốc hãng
+    platform_service_fee DECIMAL(12,0) NOT NULL DEFAULT 120000,  -- phí dịch vụ xuất vé của sàn / khách
+    airport_fee          DECIMAL(12,0) NOT NULL DEFAULT 250000,  -- phí sân bay & soi chiếu an ninh / khách
+    admin_fee            DECIMAL(12,0) NOT NULL DEFAULT 80000,   -- phí quản trị hệ thống / khách
+    vat_rate             DECIMAL(5,2)  NOT NULL DEFAULT 10.00,   -- thuế VAT (%)
+    updated_at           DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT IGNORE INTO pricing_policy (id, markup_percent, platform_service_fee, airport_fee, admin_fee, vat_rate)
+VALUES (1, 5.00, 120000, 250000, 80000, 10.00);
 
 -- Dữ liệu mẫu để demo
 INSERT INTO airports (code, name, city) VALUES

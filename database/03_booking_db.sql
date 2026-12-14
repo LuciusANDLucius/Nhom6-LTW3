@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS bookings (
     departure_time               DATETIME,
     arrival_time                 DATETIME,
     fare_class                   VARCHAR(20),              -- business | premium | deluxe | eco
+    base_ticket_price            DECIMAL(12,0),            -- giá vé sàn theo hạng (đã giảm nếu có mã)
+    service_fee_amount           DECIMAL(12,0),            -- phí dịch vụ sàn + phí quản trị
+    airport_fee_amount           DECIMAL(12,0),            -- phí sân bay & soi chiếu an ninh
+    tax_amount                   DECIMAL(12,0),            -- thuế VAT
     services_amount              DECIMAL(12,0) NOT NULL DEFAULT 0,
     contact_email                VARCHAR(100),
     contact_phone                VARCHAR(20),

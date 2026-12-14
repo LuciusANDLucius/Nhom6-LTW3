@@ -32,15 +32,18 @@ public class FlightService {
     private final AirportRepository airportRepository;
     private final SeatRepository seatRepository;
     private final SeatHoldService seatHoldService;
+    private final PricingPolicyService pricingPolicyService;
 
     public FlightService(FlightRepository repository,
                          AirportRepository airportRepository,
                          SeatRepository seatRepository,
-                         SeatHoldService seatHoldService) {
+                         SeatHoldService seatHoldService,
+                         PricingPolicyService pricingPolicyService) {
         this.repository = repository;
         this.airportRepository = airportRepository;
         this.seatRepository = seatRepository;
         this.seatHoldService = seatHoldService;
+        this.pricingPolicyService = pricingPolicyService;
     }
 
     // Xóa cache tìm chuyến (gọi sau mỗi đợt đồng bộ từ hãng)
@@ -98,7 +101,28 @@ public class FlightService {
         String arrCode = airportRepository.findById(f.getArrivalAirportId()).map(Airport::getCode).orElse(null);
         int business = (int) seatRepository.countByFlightIdAndStatusAndSeatClass(f.getId(), "AVAILABLE", "BUSINESS");
         int economy = (int) seatRepository.countByFlightIdAndStatusAndSeatClass(f.getId(), "AVAILABLE", "ECONOMY");
-        return FlightDTO.of(f, depCode, arrCode, business, economy);
+        return FlightDTO.of(f, depCode, arrCode, business, economy, pricingPolicyService.getCurrent());
+    }
+
+    /**
+     * Admin sàn quyết định giá bán riêng cho 1 chuyến (hoặc truyền null để quay về công thức chung từ giá gốc hãng).
+     */
+    @CacheEvict(value = "flightSearch", allEntries = true)
+    @Transactional
+    public FlightDTO updatePlatformPrice(Long id, BigDecimal platformPrice) {
+        Flight flight = getById(id);
+        if (platformPrice != null) {
+            if (platformPrice.compareTo(BigDecimal.valueOf(1000)) < 0) {
+                throw new BadRequestException("Giá bán sàn phải tối thiểu 1.000 VND");
+            }
+            flight.setPlatformPrice(platformPrice);
+            flight.setPrice(platformPrice);
+        } else {
+            flight.setPlatformPrice(null);
+            BigDecimal base = flight.getAirlineBaseFare() != null ? flight.getAirlineBaseFare() : flight.getPrice();
+            flight.setPrice(pricingPolicyService.getCurrent().computePlatformFare(base));
+        }
+        return toDto(repository.save(flight));
     }
 
     public Flight getById(Long id) {

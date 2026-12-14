@@ -2,6 +2,7 @@ package com.example.bookingservice.service;
 
 import com.example.bookingservice.client.FlightClient;
 import com.example.bookingservice.client.FlightInfo;
+import com.example.bookingservice.client.PricingPolicyInfo;
 import com.example.bookingservice.client.SeatInfo;
 import com.example.bookingservice.dto.BookingDTO;
 import com.example.bookingservice.dto.BookingRequest;
@@ -9,6 +10,7 @@ import com.example.bookingservice.dto.BookingRequest.PassengerRequest;
 import com.example.bookingservice.dto.ExchangeOptionsResponse;
 import com.example.bookingservice.dto.ExchangeRequest;
 import com.example.bookingservice.dto.PaymentRequest;
+import com.example.bookingservice.dto.PriceBreakdown;
 import com.example.bookingservice.exception.BadRequestException;
 import com.example.bookingservice.exception.BookingNotFoundException;
 import com.example.bookingservice.exception.ForbiddenException;
@@ -156,8 +158,9 @@ public class BookingService {
             earliestExpiry = LocalDateTime.now().plusMinutes(HOLD_MINUTES);
         }
 
-        // Lưu đơn PENDING_PAYMENT kèm thời hạn giữ chỗ 10 phút
+        // Lưu đơn PENDING_PAYMENT kèm thời hạn giữ chỗ 10 phút và bảng kê giá + phí + thuế của sàn
         try {
+            PriceBreakdown breakdown = calculateBreakdown(flight, request);
             Booking booking = new Booking();
             booking.setBookingCode(generateCode());
             booking.setUserId(userId);
@@ -168,10 +171,14 @@ public class BookingService {
             booking.setDepartureTime(flight.getDepartureTime());
             booking.setArrivalTime(flight.getArrivalTime());
             booking.setFareClass(request.getFareClass().toLowerCase());
-            booking.setServicesAmount(BigDecimal.valueOf(request.getServicesAmount() == null ? 0 : request.getServicesAmount()));
+            booking.setBaseTicketPrice(breakdown.baseTicketPrice());
+            booking.setServiceFeeAmount(breakdown.serviceFeeAmount());
+            booking.setAirportFeeAmount(breakdown.airportFeeAmount());
+            booking.setTaxAmount(breakdown.taxAmount());
+            booking.setServicesAmount(breakdown.servicesAmount());
             booking.setContactEmail(request.getContactEmail());
             booking.setContactPhone(request.getContactPhone());
-            booking.setTotalPrice(calculateTotal(flight, request));
+            booking.setTotalPrice(breakdown.totalPrice());
             booking.setStatus("PENDING_PAYMENT");
             booking.setHoldExpiresAt(earliestExpiry);
             booking.setExchangeEligible(false);
@@ -583,15 +590,68 @@ public class BookingService {
         }
     }
 
-    // Giá vé = giá chuyến x hệ số hạng vé (x 0,9 nếu có mã giảm) + thuế phí (25% + 450.000đ/khách) + dịch vụ
-    private BigDecimal calculateTotal(FlightInfo flight, BookingRequest request) {
-        int passengers = request.getPassengers().size();
+    /** Báo giá chi tiết do SÀN tính: giá vé sàn theo hạng + phí dịch vụ/quản trị + phí sân bay + thuế VAT + dịch vụ thêm. */
+    public PriceBreakdown quote(BookingRequest request) {
+        if (request == null || request.getFlightId() == null) {
+            throw new BadRequestException("Vui lòng chọn chuyến bay!");
+        }
+        if (request.getFareClass() == null || !FARE_MULTIPLIER.containsKey(request.getFareClass().toLowerCase())) {
+            throw new BadRequestException("Hạng vé không hợp lệ!");
+        }
+        FlightInfo flight;
+        try {
+            flight = flightClient.getFlight(request.getFlightId());
+        } catch (FeignException.NotFound e) {
+            throw new BadRequestException("Chuyến bay không tồn tại!");
+        }
+        return calculateBreakdown(flight, request);
+    }
+
+    // Tổng tiền do SÀN quyết định = Giá vé sàn theo hạng (đã giảm nếu có mã) + Phí dịch vụ/quản trị + Phí sân bay + Thuế VAT + Dịch vụ thêm
+    private PriceBreakdown calculateBreakdown(FlightInfo flight, BookingRequest request) {
+        PricingPolicyInfo policy = fetchPricingPolicy();
+        int passengers = (request.getPassengers() == null || request.getPassengers().isEmpty())
+                ? 1
+                : request.getPassengers().size();
         double discount = request.getPromoCode() != null && !request.getPromoCode().isBlank() ? 0.1 : 0;
-        double multiplier = FARE_MULTIPLIER.get(request.getFareClass().toLowerCase());
-        long base = Math.round(flight.getPrice().doubleValue() * multiplier * (1 - discount)) * passengers;
-        long tax = Math.round(base * 0.25 + 450000.0 * passengers);
-        long services = request.getServicesAmount() == null ? 0 : Math.max(0, request.getServicesAmount());
-        return BigDecimal.valueOf(base + tax + services);
+        String fareClass = request.getFareClass().toLowerCase();
+        double multiplier = FARE_MULTIPLIER.get(fareClass);
+
+        BigDecimal unitFare = flight.getPrice() != null ? flight.getPrice() : BigDecimal.ZERO;
+        long baseTicket = Math.round(unitFare.doubleValue() * multiplier * (1 - discount)) * passengers;
+
+        long serviceFeePerPax = (policy.getPlatformServiceFee() == null ? 0L : policy.getPlatformServiceFee().longValue())
+                + (policy.getAdminFee() == null ? 0L : policy.getAdminFee().longValue());
+        long airportFeePerPax = policy.getAirportFee() == null ? 0L : policy.getAirportFee().longValue();
+
+        long totalServiceFee = serviceFeePerPax * passengers;
+        long totalAirportFee = airportFeePerPax * passengers;
+        BigDecimal vatRate = policy.getVatRate() != null ? policy.getVatRate() : BigDecimal.valueOf(10.0);
+        long tax = Math.round((baseTicket + totalServiceFee) * (vatRate.doubleValue() / 100.0));
+        long services = request.getServicesAmount() == null ? 0L : Math.max(0L, request.getServicesAmount());
+        long grandTotal = baseTicket + totalServiceFee + totalAirportFee + tax + services;
+
+        return new PriceBreakdown(
+                unitFare,
+                fareClass,
+                passengers,
+                BigDecimal.valueOf(baseTicket),
+                BigDecimal.valueOf(totalServiceFee),
+                BigDecimal.valueOf(totalAirportFee),
+                vatRate,
+                BigDecimal.valueOf(tax),
+                BigDecimal.valueOf(services),
+                BigDecimal.valueOf(grandTotal));
+    }
+
+    private PricingPolicyInfo fetchPricingPolicy() {
+        try {
+            PricingPolicyInfo policy = flightClient.getPricingPolicy();
+            return policy != null ? policy : PricingPolicyInfo.defaults();
+        } catch (RuntimeException e) {
+            log.warn("Không lấy được biểu phí/thuế từ flight-service ({}), dùng biểu mặc định", e.getClass().getSimpleName());
+            return PricingPolicyInfo.defaults();
+        }
     }
 
     private void validate(BookingRequest request) {
