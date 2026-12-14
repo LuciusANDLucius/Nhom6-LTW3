@@ -1,0 +1,47 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: airline-api
+  datasource:
+    # MySQL trong docker-compose chạy ở cổng 3308 trên máy
+    url: jdbc:mysql://localhost:3308/airline_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8
+    username: root
+    password: root
+  jpa:
+    hibernate:
+      ddl-auto: update   # tự tạo/cập nhật bảng từ Entity (database/05_airline_db.sql dùng cho lần dựng MySQL đầu tiên)
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+airline-api:
+  # Khóa cho các endpoint /v1/admin/** (header X-Internal-Key). Để trống thì endpoint admin bị khóa.
+  # Đặt bằng biến môi trường AIRLINE_API_INTERNAL_KEY (xem backend/.env.example), không ghi vào file này.
+  internal-key: ${AIRLINE_API_INTERNAL_KEY:}
+  # Đăng nhập của nhân viên hãng (trang /airline). Khóa ký JWT riêng, KHÔNG dùng chung với JWT của sàn.
+  jwt:
+    secret: ${AIRLINE_JWT_SECRET:airline-api-dev-only-secret-key-change-me-please}
+    expiration-ms: 28800000   # 8 giờ
+  # Bộ tài khoản mẫu theo từng vai trò (tự tạo nếu email chưa có trong airline_users)
+  admin:
+    email: ${AIRLINE_ADMIN_EMAIL:admin@vivuair.vn}
+    password: ${AIRLINE_ADMIN_PASSWORD:airline123}
+  operator:
+    email: ${AIRLINE_OPERATOR_EMAIL:operator@vivuair.vn}
+    password: ${AIRLINE_OPERATOR_PASSWORD:operator123}
+  checkin:
+    email: ${AIRLINE_CHECKIN_EMAIL:checkin@vivuair.vn}
+    password: ${AIRLINE_CHECKIN_PASSWORD:checkin123}
+  # Nạp lịch bay mẫu hằng ngày cho đội tàu bay tới ít nhất ngày 2027-02-10 (hoặc tối thiểu 60 ngày tới)
+  seed-days: ${AIRLINE_API_SEED_DAYS:60}
+  seed-until: ${AIRLINE_API_SEED_UNTIL:2027-02-10}

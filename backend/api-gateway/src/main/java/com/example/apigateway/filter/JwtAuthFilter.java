@@ -1,0 +1,142 @@
+package com.example.apigateway.filter;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Kiểm tra JWT cho mọi request đi qua Gateway.
+ * - Đường dẫn công khai: đăng nhập, đăng ký, xem chuyến bay / sân bay (GET).
+ * - Sửa dữ liệu chuyến bay / sân bay và xem danh sách user: chỉ ADMIN.
+ * - Còn lại: cần token hợp lệ.
+ * Sau khi kiểm tra xong, Gateway gắn X-User-Id và X-User-Role để service phía sau dùng.
+ */
+@Component
+public class JwtAuthFilter implements GlobalFilter, Ordered {
+    private final SecretKey key;
+
+    public JwtAuthFilter(@Value("${jwt.secret}") String secret) {
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        ServerHttpRequest request = exchange.getRequest();
+        String path = request.getURI().getPath();
+        HttpMethod method = request.getMethod();
+
+        // Luôn xóa header giả mạo do client gửi lên
+        ServerHttpRequest clean = request.mutate()
+                .headers(h -> {
+                    h.remove("X-User-Id");
+                    h.remove("X-User-Role");
+                })
+                .build();
+
+        if (HttpMethod.OPTIONS.equals(method) || isPublic(method, path)) {
+            return chain.filter(exchange.mutate().request(clean).build());
+        }
+
+        String header = request.getHeaders().getFirst("Authorization");
+        if (header == null || !header.startsWith("Bearer ")) {
+            return reject(exchange, HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để tiếp tục!");
+        }
+
+        Claims claims;
+        try {
+            claims = Jwts.parser().verifyWith(key).build()
+                    .parseSignedClaims(header.substring(7)).getPayload();
+        } catch (JwtException | IllegalArgumentException e) {
+            return reject(exchange, HttpStatus.UNAUTHORIZED, "Token không hợp lệ hoặc đã hết hạn!");
+        }
+
+        String role = claims.get("role", String.class);
+        if (needAdmin(method, path) && !"ADMIN".equals(role)) {
+            return reject(exchange, HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện thao tác này!");
+        }
+        if (isFlightScheduleWrite(method, path)) {
+            return reject(exchange, HttpStatus.FORBIDDEN,
+                    "Lịch bay do hãng bay quản lý. Hãy tạo, sửa hoặc đổi trạng thái chuyến ở trang quản trị của hãng (/airline).");
+        }
+
+        ServerHttpRequest authed = clean.mutate()
+                .header("X-User-Id", claims.getSubject())
+                .header("X-User-Role", role)
+                .build();
+        return chain.filter(exchange.mutate().request(authed).build());
+    }
+
+    private boolean isPublic(HttpMethod method, String path) {
+        if (HttpMethod.POST.equals(method)
+                && (path.equals("/api/users/login") || path.equals("/api/users/register"))) {
+            return true;
+        }
+        if (HttpMethod.GET.equals(method) && path.equals("/api/price-compare/status")) {
+            return true;   // chỉ cho biết tính năng so sánh giá có bật hay không
+        }
+        // Kiểm tra trạng thái giữ ghế 10p cần JWT để xác định chính chủ (X-User-Id)
+        if (path.matches("/api/flights/seats/\\d+/hold")) {
+            return false;
+        }
+        return HttpMethod.GET.equals(method)
+                && (path.startsWith("/api/flights") || path.startsWith("/api/airports"));
+    }
+
+    // Tạo, sửa, đổi trạng thái, xóa chuyến bay trực tiếp ở flight-service bị chặn: nguồn sự thật là airline-api.
+    // Vẫn cho: đồng bộ (/sync), giữ/nhả ghế và đổi trạng thái ghế (/seats/...).
+    private boolean isFlightScheduleWrite(HttpMethod method, String path) {
+        if (HttpMethod.POST.equals(method)) {
+            return path.equals("/api/flights") || path.equals("/api/flights/");
+        }
+        if (HttpMethod.PUT.equals(method) || HttpMethod.PATCH.equals(method) || HttpMethod.DELETE.equals(method)) {
+            return path.matches("/api/flights/\\d+(/status)?");
+        }
+        return false;
+    }
+
+    private boolean needAdmin(HttpMethod method, String path) {
+        // Xem / giữ / nhả ghế 10 phút: người dùng đã đăng nhập là đủ, không cần ADMIN
+        if (path.matches("/api/flights/seats/\\d+/hold")) {
+            return false;
+        }
+        if (path.startsWith("/api/flights") || path.startsWith("/api/airports")) {
+            return true; // đến đây thì không phải GET công khai
+        }
+        if (HttpMethod.POST.equals(method) && (path.equals("/api/notifications") || path.equals("/api/notifications/"))) {
+            return true;
+        }
+        return HttpMethod.GET.equals(method)
+                && (path.equals("/api/users") || path.equals("/api/bookings"));
+    }
+
+    private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status, String message) {
+        ServerHttpResponse response = exchange.getResponse();
+        response.setStatusCode(status);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        String body = "{\"status\":" + status.value() + ",\"message\":\"" + message + "\"}";
+        DataBuffer buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
+        return response.writeWith(Mono.just(buffer));
+    }
+
+    @Override
+    public int getOrder() {
+        return -1;
+    }
+}

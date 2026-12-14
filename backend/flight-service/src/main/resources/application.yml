@@ -1,0 +1,82 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: flight-service
+  datasource:
+    # MySQL trong docker-compose chạy ở cổng 3308 trên máy
+    url: jdbc:mysql://localhost:3308/flight_db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8
+    username: root
+    password: root
+  jpa:
+    hibernate:
+      ddl-auto: update   # tự động tạo hoặc cập nhật bảng từ Entity
+    open-in-view: false
+  # Redis trong docker-compose chạy ở cổng 6380 trên máy
+  data:
+    redis:
+      host: localhost
+      port: 6380
+  cache:
+    type: redis
+    redis:
+      time-to-live: 60s   # kết quả tìm chuyến được cache 60 giây
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+eureka:
+  instance:
+    hostname: localhost
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+# Nguồn dữ liệu chuyến bay: kéo từ airline-api (API giả của hãng bay) về flight_db
+airline-api:
+  base-url: ${AIRLINE_API_URL:http://localhost:8084}
+flight:
+  provider:
+    mode: ${FLIGHT_PROVIDER_MODE:rest}   # rest = kéo từ airline-api (có dự phòng); sample = chỉ dùng dữ liệu mẫu cục bộ
+  sync:
+    days: 14                                    # kéo lịch bay của bấy nhiêu ngày tới
+    interval-ms: ${FLIGHT_SYNC_INTERVAL_MS:900000}   # chu kỳ kéo định kỳ, mặc định 15 phút
+
+# Chịu lỗi khi gọi airline-api (Timeout + Retry + CircuitBreaker).
+# Lưu ý: mặc định Retry bao ngoài CircuitBreaker nên MỖI LẦN THỬ LẠI đều tính là một lần gọi của CircuitBreaker
+# (mỗi lần đồng bộ lỗi = 2 lần gọi). Cần 6 lần gọi trong cửa sổ trượt mới xét tỉ lệ lỗi, nên mạch mở sau khoảng 3 lần
+# đồng bộ lỗi liên tiếp; vài lỗi lúc khởi động (airline-api chưa bật) không làm mở mạch oan khi hãng đã sống lại.
+resilience4j:
+  circuitbreaker:
+    instances:
+      airlineApi:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 6            # cần ít nhất 6 lần gọi (tính cả lần thử lại) mới xét tỉ lệ lỗi
+        failureRateThreshold: 60           # lỗi từ 60% trở lên thì mở mạch
+        waitDurationInOpenState: 30s       # mạch mở 30 giây rồi thử lại (half-open)
+        permittedNumberOfCallsInHalfOpenState: 2
+        recordExceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+  retry:
+    instances:
+      airlineApi:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+
+# Tính năng mở rộng "so sánh giá thị trường" (SerpApi / Google Flights). Tách khỏi luồng đặt vé, mặc định TẮT.
+# Bật: PRICE_COMPARE_ENABLED=true và đặt SERPAPI_API_KEY (khóa KHÔNG ghi vào file này).
+price-compare:
+  enabled: ${PRICE_COMPARE_ENABLED:false}
+  daily-limit: 20      # số lần tối đa gọi nguồn ngoài mỗi ngày (cache trúng thì không tính)
+  cache-hours: 6       # kết quả thành công được cache bấy nhiêu giờ
+  serpapi:
+    api-key: ${SERPAPI_API_KEY:}
+    endpoint: https://serpapi.com/search.json?engine=google_flights
+    timeout-ms: 25000
