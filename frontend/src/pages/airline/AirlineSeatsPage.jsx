@@ -10,8 +10,9 @@ import {
   IconShield,
   IconUnlock,
 } from '../../components/adminIcons';
-import { Badge, Notice, StatusBadge } from '../../components/adminUi';
+import { Notice, StatusBadge } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
+import { OccStatusDot } from './AirlineUi';
 
 const todayIso = () => new Date().toLocaleDateString('sv-SE');
 
@@ -128,62 +129,55 @@ export default function AirlineSeatsPage({ initialDate, initialFlightNumber, can
         </div>
       )}
 
-      {/* Thanh chọn chuyến bay + tóm tắt tồn kho */}
-      <div className="occ-card flex flex-wrap items-end justify-between gap-4 p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label htmlFor="occ-seats-date" className="occ-label">
-              Ngày bay
-            </label>
-            <input
-              id="occ-seats-date"
-              type="date"
-              value={date}
-              max="2027-02-10"
-              onChange={(e) => setDate(e.target.value)}
-              className="occ-input font-mono text-xs"
-            />
-          </div>
-          <div>
-            <label htmlFor="occ-seats-flight" className="occ-label">
-              Chọn chuyến bay
-            </label>
-            <select
-              id="occ-seats-flight"
-              value={flightNumber}
-              disabled={loadingFlights}
-              onChange={(e) => setFlightNumber(e.target.value)}
-              className="occ-input min-w-[300px] font-medium"
-            >
-              {flights.length === 0 && <option value="">Không có chuyến trong ngày</option>}
-              {flights.map((f) => (
-                <option key={f.flightId} value={f.flightNumber}>
-                  {f.flightNumber} ({f.from} → {f.to}) · {formatDateTime(f.departureTime)} · {f.aircraftCode || ''}
-                </option>
-              ))}
-            </select>
-          </div>
+      {/* Thanh chọn chuyến bay + tóm tắt gọn đặt thẳng trên nền */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            id="occ-seats-date"
+            aria-label="Ngày bay"
+            type="date"
+            value={date}
+            max="2027-02-10"
+            onChange={(e) => setDate(e.target.value)}
+            className="occ-input font-mono text-xs"
+          />
+          <select
+            id="occ-seats-flight"
+            aria-label="Chọn chuyến bay"
+            value={flightNumber}
+            disabled={loadingFlights}
+            onChange={(e) => setFlightNumber(e.target.value)}
+            className="occ-input min-w-[280px] text-xs"
+          >
+            {flights.length === 0 && <option value="">Không có chuyến trong ngày</option>}
+            {flights.map((f) => (
+              <option key={f.flightId} value={f.flightNumber}>
+                {f.flightNumber} ({f.from} → {f.to}) · {formatDateTime(f.departureTime)} · {f.aircraftCode || ''}
+              </option>
+            ))}
+          </select>
           <button type="button" onClick={loadSeats} disabled={loadingSeats} className="occ-btn-ghost">
             <IconRefresh className={`h-3.5 w-3.5 ${loadingSeats ? 'animate-spin text-[#1E3A8A]' : ''}`} />
-            <span>{loadingSeats ? 'Đang tải...' : 'Làm mới'}</span>
+            <span>Làm mới</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold tabular-nums">
-          <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-800">
-            Trống: {countByStatus('AVAILABLE')}
+        <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-slate-600 tabular-nums">
+          <span>
+            Trống <strong className="text-emerald-700">{countByStatus('AVAILABLE')}</strong>
           </span>
-          <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-900">
-            Giữ: {countByStatus('HELD')}
+          <span>
+            Giữ <strong className="text-amber-700">{countByStatus('HELD')}</strong>
           </span>
-          <span className="rounded-lg border border-slate-300 bg-slate-800 px-2.5 py-1.5 text-white">
-            Đã đặt: {countByStatus('BOOKED')}
+          <span>
+            Đã đặt <strong className="text-slate-900">{countByStatus('BOOKED')}</strong>
           </span>
-          <span className="rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-700">
-            Khóa: {countByStatus('BLOCKED')}
+          <span>
+            Khóa <strong className="text-slate-600">{countByStatus('BLOCKED')}</strong>
           </span>
-          <span className="rounded-lg border border-blue-200 bg-[#EFF6FF] px-2.5 py-1.5 text-[#1E3A8A]">
-            Lấp đầy: {occupiedPct}%
+          <span className="text-slate-300">·</span>
+          <span>
+            Lấp đầy <strong className="text-[#1E3A8A]">{occupiedPct}%</strong>
           </span>
         </div>
       </div>
@@ -236,7 +230,7 @@ export default function AirlineSeatsPage({ initialDate, initialFlightNumber, can
                       Khoang {selectedSeat.seatClass === 'BUSINESS' ? 'Thương gia (Hàng 1–2)' : 'Phổ thông (Hàng 3–10)'}
                     </div>
                   </div>
-                  <StatusBadge status={selectedSeat.status} />
+                  <OccStatusDot status={selectedSeat.status} />
                 </div>
 
                 {selectedSeat.occupiedByPassenger ? (
@@ -338,7 +332,7 @@ export default function AirlineSeatsPage({ initialDate, initialFlightNumber, can
                 <span className="font-mono font-bold text-[#1E3A8A]">
                   {activeFlight.flightNumber} ({activeFlight.from}→{activeFlight.to})
                 </span>
-                <Badge tone="gray">{activeFlight.aircraftCode || '—'}</Badge>
+                <span className="font-mono text-slate-400">{activeFlight.aircraftCode || '—'}</span>
               </div>
             )}
             <div className="mt-4 space-y-3 text-xs">

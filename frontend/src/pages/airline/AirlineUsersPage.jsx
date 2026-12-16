@@ -4,14 +4,13 @@ import {
   IconLock,
   IconPlus,
   IconRefresh,
-  IconShield,
   IconTrash,
   IconUnlock,
   IconUsers,
 } from '../../components/adminIcons';
-import { Avatar, Badge, EmptyRow, Notice, StatusBadge } from '../../components/adminUi';
+import { Avatar, EmptyRow, Notice } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
-import { OccModal } from './AirlineUi';
+import { OccModal, OccStatusDot } from './AirlineUi';
 
 const ROLES = [
   { id: 'AIRLINE_ADMIN', label: 'AIRLINE_ADMIN · Quản trị hãng' },
@@ -135,14 +134,7 @@ export default function AirlineUsersPage({ currentEmail }) {
         </div>
       )}
 
-      <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-[#EFF6FF] px-4 py-2.5 text-xs text-[#1E3A8A]">
-        <IconShield className="h-4 w-4 shrink-0" />
-        <span>
-          Nhân viên <strong>CHECKIN_STAFF</strong> gán trạm cụ thể (VD: <strong className="font-mono">SGN</strong>) chỉ được thao tác check-in &amp; chốt chuyến khởi hành từ sân bay đó. Dùng <strong>Khóa mềm</strong> thay cho Xóa để giữ nguyên vết kiểm toán.
-        </span>
-      </div>
-
-      <form onSubmit={handleCreate} autoComplete="off" className="occ-card grid grid-cols-1 gap-3 p-4 md:grid-cols-6">
+      <form onSubmit={handleCreate} autoComplete="off" className="occ-card grid grid-cols-1 gap-2.5 p-4 md:grid-cols-6">
         <input
           required
           placeholder="Họ tên nhân viên"
@@ -201,10 +193,15 @@ export default function AirlineUsersPage({ currentEmail }) {
 
       <div className="occ-card overflow-hidden">
         <div className="occ-panel-header">
-          <span className="text-xs font-extrabold text-slate-800">
-            Danh sách <span className="font-mono text-[#1E3A8A]">{users.length}</span> tài khoản nhân viên hãng (airline_users)
-          </span>
-          <button type="button" onClick={load} className="occ-btn-ghost text-xs">
+          <div>
+            <span className="text-sm font-semibold text-slate-900">
+              Nhân viên hãng ({users.length})
+            </span>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Nhân viên Check-in gán trạm chỉ thao tác chuyến đi từ sân bay đó.
+            </p>
+          </div>
+          <button type="button" onClick={load} className="occ-btn-ghost">
             <IconRefresh className="h-3.5 w-3.5" />
             <span>Làm mới</span>
           </button>
@@ -239,9 +236,9 @@ export default function AirlineUsersPage({ currentEmail }) {
                       </div>
                     </td>
                     <td className="whitespace-nowrap">
-                      <StatusBadge status={u.status || 'ACTIVE'} />
+                      <OccStatusDot status={u.status || 'ACTIVE'} />
                       {u.createdAt && (
-                        <div className="mt-1 font-mono text-[10px] text-slate-400 tabular-nums">
+                        <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
                           {formatDateTime(u.createdAt)}
                         </div>
                       )}
@@ -275,11 +272,6 @@ export default function AirlineUsersPage({ currentEmail }) {
                           </option>
                         ))}
                       </select>
-                      {u.role === 'CHECKIN_STAFF' && u.stationCode && u.stationCode !== 'ALL' && (
-                        <div className="mt-1">
-                          <Badge tone="amber">Trạm {u.stationCode}</Badge>
-                        </div>
-                      )}
                     </td>
                     <td className="space-x-1 whitespace-nowrap text-right">
                       {!isSelf && (

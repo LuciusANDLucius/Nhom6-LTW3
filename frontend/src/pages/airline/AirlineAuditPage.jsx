@@ -1,42 +1,41 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { airlineApi, getAirlineError } from '../../api/airlineClient';
 import { IconFile, IconRefresh, IconSearch } from '../../components/adminIcons';
-import { Badge, EmptyRow, Notice } from '../../components/adminUi';
+import { EmptyRow, Notice } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
 import { TableSkeleton } from './AirlineUi';
 
-const ACTION_META = {
-  CREATE_FLIGHT: ['Tạo chuyến bay', 'green'],
-  BATCH_CREATE_FLIGHTS: ['Tạo lịch hàng loạt', 'green'],
-  PUBLISH_FLIGHT: ['Phát hành chuyến', 'green'],
-  DELETE_DRAFT: ['Xóa bản nháp', 'gray'],
-  UPDATE_FLIGHT: ['Sửa giờ / giá', 'blue'],
-  SWAP_AIRCRAFT: ['Đổi tàu bay (Swap)', 'indigo'],
-  CHANGE_STATUS: ['Hoãn / Hủy chuyến', 'amber'],
-  UPDATE_OPERATION: ['Tiến trình bay', 'blue'],
-  UPDATE_SEAT_STATUS: ['Đổi trạng thái ghế', 'indigo'],
-  CREATE_AIRCRAFT: ['Thêm tàu bay', 'green'],
-  UPDATE_AIRCRAFT: ['Sửa hồ sơ tàu bay', 'blue'],
-  UPDATE_AIRCRAFT_STATUS: ['Trạng thái tàu bay', 'amber'],
-  ADD_MAINTENANCE: ['Lập lịch bảo dưỡng', 'amber'],
-  DELETE_MAINTENANCE: ['Xóa lịch bảo dưỡng', 'gray'],
-  COUNTER_CHECKIN: ['Check-in quầy DCS', 'green'],
-  CHANGE_SEAT_COUNTER: ['Đổi ghế tại quầy', 'blue'],
-  BOARD_PASSENGER: ['Lên tàu bay', 'green'],
-  OFFLOAD_BAGGAGE: ['Bốc dỡ hành lý No-show', 'red'],
-  CLOSE_FLIGHT: ['Chốt chuyến (Manifest)', 'indigo'],
-  CANCEL_CHECKIN: ['Hủy check-in', 'amber'],
-  CREATE_USER: ['Tạo tài khoản', 'indigo'],
-  CHANGE_ROLE: ['Đổi vai trò', 'indigo'],
-  CHANGE_STATION: ['Đổi sân bay công tác', 'blue'],
-  LOCK_USER: ['Khóa mềm nhân viên', 'red'],
-  UNLOCK_USER: ['Mở khóa nhân viên', 'green'],
-  CHANGE_PASSWORD: ['Đổi mật khẩu', 'indigo'],
-  DELETE_USER: ['Xóa tài khoản', 'red'],
-  CONFIGURE_CHAOS: ['Giả lập sự cố', 'gray'],
+const ACTION_LABEL = {
+  CREATE_FLIGHT: 'Tạo chuyến bay',
+  BATCH_CREATE_FLIGHTS: 'Tạo lịch hàng loạt',
+  PUBLISH_FLIGHT: 'Phát hành chuyến',
+  DELETE_DRAFT: 'Xóa bản nháp',
+  UPDATE_FLIGHT: 'Sửa giờ / giá',
+  SWAP_AIRCRAFT: 'Đổi tàu bay',
+  CHANGE_STATUS: 'Hoãn / Hủy chuyến',
+  UPDATE_OPERATION: 'Tiến trình bay',
+  UPDATE_SEAT_STATUS: 'Đổi trạng thái ghế',
+  CREATE_AIRCRAFT: 'Thêm tàu bay',
+  UPDATE_AIRCRAFT: 'Sửa tàu bay',
+  UPDATE_AIRCRAFT_STATUS: 'Trạng thái tàu bay',
+  ADD_MAINTENANCE: 'Lập lịch bảo dưỡng',
+  DELETE_MAINTENANCE: 'Xóa bảo dưỡng',
+  COUNTER_CHECKIN: 'Check-in quầy',
+  CHANGE_SEAT_COUNTER: 'Đổi ghế tại quầy',
+  BOARD_PASSENGER: 'Lên tàu bay',
+  OFFLOAD_BAGGAGE: 'Bốc dỡ hành lý',
+  CLOSE_FLIGHT: 'Chốt chuyến',
+  CANCEL_CHECKIN: 'Hủy check-in',
+  CREATE_USER: 'Tạo tài khoản',
+  CHANGE_ROLE: 'Đổi vai trò',
+  CHANGE_STATION: 'Đổi trạm sân bay',
+  LOCK_USER: 'Khóa tài khoản',
+  UNLOCK_USER: 'Mở khóa tài khoản',
+  CHANGE_PASSWORD: 'Đổi mật khẩu',
+  DELETE_USER: 'Xóa tài khoản',
+  CONFIGURE_CHAOS: 'Giả lập sự cố',
 };
 
-// Nhật ký thao tác của nhân viên hãng (bảng audit_logs, tối đa 200 dòng mới nhất)
 export default function AirlineAuditPage() {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -73,17 +72,17 @@ export default function AirlineAuditPage() {
   }, [entries, actionFilter, search]);
 
   return (
-    <div className="space-y-4">
-      <div className="occ-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm người thao tác, đối tượng, chi tiết..."
-              className="occ-input w-72 pl-8 text-xs sm:w-80"
+              placeholder="Tìm nhân viên, đối tượng, chi tiết..."
+              className="occ-input w-64 pl-8 text-xs sm:w-72"
             />
           </div>
           <select
@@ -93,20 +92,20 @@ export default function AirlineAuditPage() {
             className="occ-input text-xs"
           >
             <option value="ALL">Mọi hành động</option>
-            {Object.entries(ACTION_META).map(([k, [label]]) => (
+            {Object.entries(ACTION_LABEL).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
               </option>
             ))}
           </select>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-600">
+        <div className="flex items-center gap-3 text-xs text-slate-500">
           <span className="font-mono tabular-nums">
-            <strong className="text-slate-900">{filtered.length}</strong> / {entries.length} bản ghi
+            {filtered.length} / {entries.length} bản ghi
           </span>
           <button type="button" onClick={load} disabled={loading} className="occ-btn-ghost">
             <IconRefresh className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-[#1E3A8A]' : ''}`} />
-            <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
+            <span>Làm mới</span>
           </button>
         </div>
       </div>
@@ -123,7 +122,7 @@ export default function AirlineAuditPage() {
             <thead>
               <tr>
                 <th>Thời gian</th>
-                <th>Người thao tác</th>
+                <th>Nhân viên</th>
                 <th>Hành động</th>
                 <th>Đối tượng</th>
                 <th>Chi tiết</th>
@@ -133,22 +132,19 @@ export default function AirlineAuditPage() {
               {loading && entries.length === 0 ? (
                 <TableSkeleton cols={5} rows={6} />
               ) : (
-                filtered.map((e, i) => {
-                  const [label, tone] = ACTION_META[e.action] || [e.action, 'gray'];
-                  return (
-                    <tr key={`${e.timestamp}-${i}`}>
-                      <td className="whitespace-nowrap font-mono text-xs text-slate-600 tabular-nums">
-                        {formatDateTime(e.timestamp)}
-                      </td>
-                      <td className="font-mono text-xs font-semibold text-slate-800">{e.actor || '—'}</td>
-                      <td className="whitespace-nowrap">
-                        <Badge tone={tone}>{label}</Badge>
-                      </td>
-                      <td className="whitespace-nowrap font-mono text-xs font-bold text-[#1E3A8A]">{e.target}</td>
-                      <td className="text-xs text-slate-700">{e.detail}</td>
-                    </tr>
-                  );
-                })
+                filtered.map((e, i) => (
+                  <tr key={`${e.timestamp}-${i}`}>
+                    <td className="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums">
+                      {formatDateTime(e.timestamp)}
+                    </td>
+                    <td className="font-mono text-xs text-slate-700">{e.actor || '—'}</td>
+                    <td className="whitespace-nowrap text-xs font-medium text-slate-900">
+                      {ACTION_LABEL[e.action] || e.action}
+                    </td>
+                    <td className="whitespace-nowrap font-mono text-xs font-medium text-[#1E3A8A]">{e.target}</td>
+                    <td className="text-xs text-slate-600">{e.detail}</td>
+                  </tr>
+                ))
               )}
               {filtered.length === 0 && !loading && (
                 <EmptyRow colSpan={5} icon={<IconFile className="h-5 w-5" />} text="Chưa có thao tác nào." />

@@ -3,8 +3,6 @@ import { airlineApi, airlineCheckInApi, getAirlineError } from '../../api/airlin
 import {
   IconAlert,
   IconCheck,
-  IconCheckCircle,
-  IconClock,
   IconExternal,
   IconFile,
   IconLock,
@@ -13,11 +11,10 @@ import {
   IconSeat,
   IconShield,
   IconTicket,
-  IconUsers,
 } from '../../components/adminIcons';
 import { Badge, EmptyRow, Notice, StatusBadge } from '../../components/adminUi';
 import { formatDateTime, formatMoney } from '../../utils/formatters';
-import { OccKpiCard, OccModal, TableSkeleton } from './AirlineUi';
+import { OccModal, OccStatStrip, OccStatusDot, TableSkeleton } from './AirlineUi';
 
 const todayIso = () => new Date().toLocaleDateString('sv-SE');
 
@@ -588,120 +585,110 @@ export default function AirlineStaffCheckInPage({ user }) {
         </div>
       )}
 
-      {/* Hàng 4 thẻ KPI DCS */}
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <OccKpiCard
-          accent="navy"
-          icon={<IconUsers className="h-5 w-5" />}
-          label="Hành khách hiệu lực"
-          value={active.length}
-          sub={`Tổng ${records.length} hồ sơ đồng bộ`}
-        />
-        <OccKpiCard accent="amber" icon={<IconClock className="h-5 w-5" />} label="Chưa check-in" value={notYetCount} sub="Chờ làm thủ tục" />
-        <OccKpiCard
-          accent="sky"
-          icon={<IconTicket className="h-5 w-5" />}
-          label="Đã check-in"
-          value={checkedInCount}
-          sub={`Hành lý: ${totalBags} kiện (${totalWeight.toFixed(1)} kg)`}
-        />
-        <OccKpiCard
-          accent="green"
-          icon={<IconPlane className="h-5 w-5" />}
-          label="Đã lên máy bay"
-          value={boardedCount}
-          sub={isFlightClosed ? 'Chuyến đã chốt sổ (CLOSED)' : 'Cửa khởi hành đang mở'}
-        />
-      </div>
+      {/* Dải chỉ số DCS gọn gàng */}
+      <OccStatStrip
+        items={[
+          { label: 'Hành khách hiệu lực', value: active.length, sub: `Tổng ${records.length} hồ sơ` },
+          { label: 'Chưa check-in', value: notYetCount, sub: 'Chờ làm thủ tục' },
+          {
+            label: 'Đã check-in',
+            value: checkedInCount,
+            sub: `Hành lý: ${totalBags} kiện (${totalWeight.toFixed(1)} kg)`,
+          },
+          {
+            label: 'Đã lên máy bay',
+            value: boardedCount,
+            sub: isFlightClosed ? 'Chuyến đã chốt sổ' : 'Cửa khởi hành đang mở',
+          },
+        ]}
+      />
 
-      {/* Thanh điều khiển DCS + Quét nhanh Boarding Pass */}
-      <div className="occ-card space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              aria-label="Ngày bay"
-              value={date}
-              onChange={(e) => {
-                setBookingCode('');
-                setDate(e.target.value);
-              }}
-              className="occ-input font-mono text-xs"
-            />
-            <select
-              aria-label="Chọn chuyến bay"
-              value={flightNumber}
-              onChange={(e) => {
-                setBookingCode('');
-                setFlightNumber(e.target.value);
-              }}
-              className="occ-input min-w-[260px] text-xs font-medium"
-            >
-              <option value="">-- Chọn chuyến bay --</option>
-              {flights.map((f) => (
-                <option key={f.flightId} value={f.flightNumber}>
-                  {f.flightNumber} ({f.from} → {f.to} · {(f.departureTime || '').slice(11, 16)} · {f.aircraftCode || ''})
-                  {f.flightClosed ? ' [ĐÃ CHỐT]' : ''}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs font-semibold text-slate-400">hoặc</span>
-            <input
-              type="text"
-              value={bookingCode}
-              onChange={(e) => setBookingCode(e.target.value.toUpperCase())}
-              placeholder="Tra mã PNR (VD: BK...)..."
-              className="occ-input w-44 font-mono text-xs uppercase"
-            />
-            <button type="button" onClick={loadManifest} disabled={loading} className="occ-btn-primary">
-              <IconSearch className="h-3.5 w-3.5" />
-              <span>{loading ? 'Đang tải...' : 'Tra cứu'}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {flightNumber && !bookingCode && (
-              <>
-                {isFlightClosed ? (
-                  <button type="button" onClick={() => setShowManifestModal(true)} className="occ-btn-info">
-                    <IconFile className="h-3.5 w-3.5" />
-                    <span>Xem Final Manifest</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busyId === 'close-flight'}
-                    onClick={handleCloseFlight}
-                    className="occ-btn-accent"
-                  >
-                    <IconLock className="h-3.5 w-3.5" />
-                    <span>{busyId === 'close-flight' ? 'Đang kiểm tra PPBM...' : 'Chốt chuyến (Flight Close)'}</span>
-                  </button>
-                )}
-              </>
-            )}
-            <a href="/airline/checkin" className="occ-btn-ghost text-xs">
-              <span>Online Check-in khách</span>
-              <IconExternal className="h-3.5 w-3.5" />
-            </a>
-          </div>
+      {/* Bộ lọc chuyến / PNR đặt trực tiếp trên nền */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            aria-label="Ngày bay"
+            value={date}
+            onChange={(e) => {
+              setBookingCode('');
+              setDate(e.target.value);
+            }}
+            className="occ-input font-mono text-xs"
+          />
+          <select
+            aria-label="Chọn chuyến bay"
+            value={flightNumber}
+            onChange={(e) => {
+              setBookingCode('');
+              setFlightNumber(e.target.value);
+            }}
+            className="occ-input min-w-[250px] text-xs"
+          >
+            <option value="">-- Chọn chuyến bay --</option>
+            {flights.map((f) => (
+              <option key={f.flightId} value={f.flightNumber}>
+                {f.flightNumber} ({f.from} → {f.to} · {(f.departureTime || '').slice(11, 16)})
+                {f.flightClosed ? ' [Đã chốt]' : ''}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            value={bookingCode}
+            onChange={(e) => setBookingCode(e.target.value.toUpperCase())}
+            placeholder="Hoặc tra PNR..."
+            className="occ-input w-40 font-mono text-xs uppercase"
+          />
+          <button type="button" onClick={loadManifest} disabled={loading} className="occ-btn-ghost">
+            <IconSearch className="h-3.5 w-3.5" />
+            <span>{loading ? 'Đang tải...' : 'Tra cứu'}</span>
+          </button>
         </div>
 
-        {/* Thanh quét nhanh Boarding Pass tại Boarding Gate */}
+        <div className="flex flex-wrap items-center gap-2">
+          {flightNumber && !bookingCode && (
+            <>
+              {isFlightClosed ? (
+                <button type="button" onClick={() => setShowManifestModal(true)} className="occ-btn-ghost">
+                  <IconFile className="h-3.5 w-3.5" />
+                  <span>Xem Final Manifest</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyId === 'close-flight'}
+                  onClick={handleCloseFlight}
+                  className="occ-btn-primary"
+                >
+                  <IconLock className="h-3.5 w-3.5" />
+                  <span>{busyId === 'close-flight' ? 'Đang kiểm tra PPBM...' : 'Chốt chuyến'}</span>
+                </button>
+              )}
+            </>
+          )}
+          <a href="/airline/checkin" className="occ-btn-ghost">
+            <span>Check-in khách</span>
+            <IconExternal className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      </div>
+
+      {/* Bảng hành khách DCS + thanh quét cửa khởi hành tích hợp */}
+      <div className="occ-card overflow-hidden">
         <form
           onSubmit={handleQuickScanBoard}
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-[#EFF6FF] px-3.5 py-2.5"
+          className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 bg-slate-50/50 px-4 py-3"
         >
-          <label htmlFor="occ-scan-bp" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E3A8A]">
-            <IconCheckCircle className="h-4 w-4 text-[#2563EB]" />
-            Quét nhanh Cửa khởi hành (Boarding Gate):
+          <label htmlFor="occ-scan-bp" className="text-xs font-medium text-slate-600">
+            Quét mã Boarding Pass:
           </label>
           <input
             id="occ-scan-bp"
             type="text"
             value={scanCode}
             onChange={(e) => setScanCode(e.target.value.toUpperCase())}
-            placeholder="Nhập / quét mã Boarding Pass (VD: BP-VV101-BK123-001) rồi nhấn Enter..."
+            placeholder="Nhập hoặc quét mã (VD: BP-VV101-BK123-001) rồi nhấn Enter"
             className="occ-input min-w-[260px] flex-1 font-mono text-xs uppercase"
           />
           <button type="submit" disabled={busyId === 'scan' || !scanCode.trim()} className="occ-btn-ok">
@@ -709,20 +696,17 @@ export default function AirlineStaffCheckInPage({ user }) {
             <span>Xác nhận lên tàu</span>
           </button>
         </form>
-      </div>
 
-      {/* Bảng hành khách DCS */}
-      <div className="occ-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="occ-table">
             <thead>
               <tr>
                 <th>PNR</th>
-                <th>Hành khách / SSR</th>
+                <th>Hành khách</th>
                 <th>Chuyến &amp; Ghế</th>
                 <th>Trạng thái</th>
                 <th>Boarding Pass</th>
-                <th>Hành lý &amp; Tag</th>
+                <th>Hành lý</th>
                 <th className="text-right">Thao tác</th>
               </tr>
             </thead>
@@ -736,57 +720,48 @@ export default function AirlineStaffCheckInPage({ user }) {
                       <span className="occ-code">{r.bookingCode}</span>
                     </td>
                     <td>
-                      <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                      <div className="flex items-center gap-1.5 font-medium text-slate-900">
                         <span>{r.passengerName}</span>
                         {r.specialServiceCode && r.specialServiceCode !== 'NONE' && (
-                          <Badge tone="indigo">{r.specialServiceCode}</Badge>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                            {r.specialServiceCode}
+                          </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500">
-                        CCCD/PP: <span className="font-mono">{r.idNumber}</span> · Hạng{' '}
-                        <span className="font-mono uppercase">{r.fareClass || 'eco'}</span>
+                      <div className="text-[11px] text-slate-400">
+                        <span className="font-mono">{r.idNumber}</span> ·{' '}
+                        <span className="uppercase">{r.fareClass || 'eco'}</span>
                       </div>
                     </td>
                     <td className="whitespace-nowrap text-xs">
-                      <div className="font-mono font-bold text-slate-900">
+                      <div className="font-mono font-medium text-slate-900">
                         {r.flightNumber} ({r.from} → {r.to})
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-slate-600">
-                        {r.seatNumber ? (
-                          <span>
-                            Ghế <strong className="font-mono text-[#1E3A8A]">{r.seatNumber}</strong>
-                          </span>
-                        ) : (
-                          <span className="font-semibold text-amber-700">Chưa gán ghế</span>
-                        )}
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
+                        <span>{r.seatNumber ? `Ghế ${r.seatNumber}` : 'Chưa gán ghế'}</span>
                         {r.ticketStatus === 'ACTIVE' && r.checkinStatus !== 'BOARDED' && !isFlightClosed && (
                           <button
                             type="button"
                             onClick={() => openChangeSeatModal(r)}
-                            className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-blue-200 bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#1E3A8A] hover:bg-blue-100"
+                            className="cursor-pointer font-medium text-[#1E3A8A] hover:underline"
                           >
-                            <IconSeat className="h-3 w-3" />
                             Đổi ghế
                           </button>
                         )}
                       </div>
                     </td>
                     <td className="whitespace-nowrap">
-                      <div className="space-y-1">
-                        <div>
-                          <StatusBadge status={r.ticketStatus} />
-                        </div>
-                        <div>
-                          <StatusBadge status={r.checkinStatus} />
-                        </div>
-                      </div>
+                      <OccStatusDot status={r.checkinStatus} />
+                      {r.ticketStatus !== 'ACTIVE' && (
+                        <div className="mt-0.5 text-[11px] text-rose-600">{r.ticketStatus}</div>
+                      )}
                     </td>
                     <td className="whitespace-nowrap text-xs">
                       {r.boardingPassCode ? (
                         <button
                           type="button"
                           onClick={() => setBoardingPass(r)}
-                          className="cursor-pointer font-mono font-bold text-[#2563EB] hover:underline"
+                          className="cursor-pointer font-mono font-medium text-[#1E3A8A] hover:underline"
                         >
                           {r.boardingPassCode}
                         </button>
@@ -794,34 +769,32 @@ export default function AirlineStaffCheckInPage({ user }) {
                         <span className="text-slate-400">—</span>
                       )}
                       {r.gate && (
-                        <div className="font-mono text-[11px] text-slate-500">
-                          Cổng {r.gate} {r.sequenceNumber ? `· SEQ #${r.sequenceNumber}` : ''}
+                        <div className="font-mono text-[11px] text-slate-400">
+                          Cổng {r.gate} {r.sequenceNumber ? `· #${r.sequenceNumber}` : ''}
                         </div>
                       )}
                     </td>
                     <td className="whitespace-nowrap text-xs text-slate-700">
                       <div className="font-mono">
-                        <strong>{r.checkedBaggageCount}</strong> kiện ·{' '}
-                        <strong>{Number(r.checkedBaggageWeightKg || 0).toFixed(1)} kg</strong>
+                        {r.checkedBaggageCount} kiện · {Number(r.checkedBaggageWeightKg || 0).toFixed(1)} kg
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                        {r.bagTagCode && <Badge tone="blue">{r.bagTagCode}</Badge>}
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-400">
+                        {r.bagTagCode || '—'}
                         {r.excessBaggageFee > 0 && (
-                          <Badge tone="amber">Quá cước {formatMoney(r.excessBaggageFee)}</Badge>
+                          <span className="ml-1.5 text-amber-700">+{formatMoney(r.excessBaggageFee)}</span>
                         )}
-                        {r.baggageOffloaded && <Badge tone="red">Đã bốc dỡ</Badge>}
-                        {r.checkinChannel && <Badge tone="gray">{r.checkinChannel}</Badge>}
+                        {r.baggageOffloaded && <span className="ml-1.5 text-rose-600">Đã bốc dỡ</span>}
                       </div>
                     </td>
-                    <td className="space-x-1 whitespace-nowrap text-right">
+                    <td className="space-x-1.5 whitespace-nowrap text-right">
                       {r.ticketStatus === 'ACTIVE' && r.checkinStatus === 'NOT_CHECKED_IN' && !isFlightClosed && (
                         <button
                           type="button"
                           disabled={busyId === r.id}
                           onClick={() => openCounterModal(r)}
-                          className="occ-btn-primary"
+                          className="occ-btn-primary px-2.5 py-1 text-xs"
                         >
-                          Check-in quầy
+                          Check-in
                         </button>
                       )}
                       {r.ticketStatus === 'ACTIVE' && r.checkinStatus === 'CHECKED_IN' && (
@@ -830,20 +803,19 @@ export default function AirlineStaffCheckInPage({ user }) {
                             type="button"
                             disabled={busyId === r.id}
                             onClick={() => handleBoard(r)}
-                            className="occ-btn-ok"
+                            className="occ-btn-ok px-2.5 py-1 text-xs"
                           >
-                            <IconCheck className="h-3.5 w-3.5" />
-                            <span>Lên tàu</span>
+                            Lên tàu
                           </button>
                           {r.checkedBaggageCount > 0 && !r.baggageOffloaded && (
                             <button
                               type="button"
                               disabled={busyId === r.id}
                               onClick={() => handleOffloadBaggage(r)}
-                              className="occ-btn-danger"
+                              className="occ-btn-danger px-2 py-1 text-xs"
                               title="Bốc dỡ hành lý khỏi hầm tàu cho khách No-show"
                             >
-                              Bốc dỡ HL
+                              Bốc dỡ
                             </button>
                           )}
                           {!isFlightClosed && (
@@ -851,18 +823,15 @@ export default function AirlineStaffCheckInPage({ user }) {
                               type="button"
                               disabled={busyId === r.id}
                               onClick={() => handleCancelCheckIn(r)}
-                              className="occ-btn-warn"
+                              className="cursor-pointer text-xs font-medium text-slate-500 hover:text-rose-600 hover:underline"
                             >
-                              Hủy CI
+                              Hủy
                             </button>
                           )}
                         </>
                       )}
                       {r.checkinStatus === 'BOARDED' && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
-                          <IconCheckCircle className="h-4 w-4" />
-                          Đã lên tàu
-                        </span>
+                        <span className="text-xs font-medium text-emerald-700">Đã lên tàu</span>
                       )}
                     </td>
                   </tr>
@@ -872,7 +841,7 @@ export default function AirlineStaffCheckInPage({ user }) {
                 <EmptyRow
                   colSpan={7}
                   icon={<IconTicket className="h-5 w-5" />}
-                  text="Chưa có hành khách nào cho chuyến / mã đặt chỗ này (vé thanh toán trên sàn sẽ tự đồng bộ qua RabbitMQ)."
+                  text="Chưa có hành khách nào cho chuyến / mã PNR này."
                 />
               )}
             </tbody>
