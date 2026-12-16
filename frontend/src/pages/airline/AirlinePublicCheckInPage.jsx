@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { airlineCheckInApi, getAirlineError } from '../../api/airlineClient';
+import AircraftSeatMap from '../../components/AircraftSeatMap';
 import { Badge, Notice, StatusBadge } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
 
@@ -16,6 +17,8 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [lookup, setLookup] = useState(null);
+  const [seatMapData, setSeatMapData] = useState([]);
+  const [chosenSeat, setChosenSeat] = useState('');
 
   // Tự điền mã đặt chỗ & họ từ query string khi khách chuyển từ sàn bán vé sang trang check-in của hãng
   useEffect(() => {
@@ -31,10 +34,22 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
     setError('');
     setSuccess('');
     setLookup(null);
+    setSeatMapData([]);
+    setChosenSeat('');
     setLoading(true);
     try {
       const res = await airlineCheckInApi.lookup(bookingCode.trim().toUpperCase(), lastName.trim());
       setLookup(res);
+      const needsSeat = (res?.passengers || []).some(
+        (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN' && !p.seatNumber
+      );
+      if (needsSeat && res?.passengers?.[0]) {
+        const fNum = res.flight?.flightNumber || res.passengers[0].flightNumber;
+        const fDate = (res.flight?.departureTime || res.passengers[0].departureTime || '').slice(0, 10);
+        if (fNum && fDate) {
+          airlineCheckInApi.seats(fNum, fDate).then(setSeatMapData).catch(() => setSeatMapData([]));
+        }
+      }
     } catch (err) {
       setError(getAirlineError(err));
     } finally {
@@ -52,10 +67,12 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
         lastName: lastName.trim(),
         checkinRecordId: recordId,
         checkedBaggageCount: Number(baggageCount) || 0,
+        seatNumber: chosenSeat || undefined,
       });
       setSuccess(
         `Làm thủ tục Check-in trực tuyến thành công! Đã cấp ${res.length} thẻ lên máy bay điện tử.`
       );
+      setChosenSeat('');
       // Tải lại thông tin vé kèm Boarding Pass mới cấp
       const refreshed = await airlineCheckInApi.lookup(bookingCode.trim().toUpperCase(), lastName.trim());
       setLookup(refreshed);
@@ -71,6 +88,14 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
   const hasPendingCheckIn = passengers.some(
     (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN'
   );
+  const unassignedPending = passengers.find(
+    (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN' && !p.seatNumber
+  );
+  const allowedCabinForCheckIn = unassignedPending
+    ? unassignedPending.fareClass?.toLowerCase() === 'business'
+      ? 'BUSINESS'
+      : 'ECONOMY'
+    : null;
   const issuedPasses = passengers.filter(
     (p) => p.checkinStatus === 'CHECKED_IN' || p.checkinStatus === 'BOARDED'
   );
@@ -245,8 +270,16 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
                         <div>
                           <div className="font-bold text-slate-900">{p.passengerName}</div>
                           <div className="text-slate-500">
-                            Ghế <strong className="text-slate-800">{p.seatNumber}</strong> · Hạng{' '}
-                            <span className="uppercase">{p.fareClass || 'ECO'}</span> · CCCD: {p.idNumber}
+                            {p.seatNumber ? (
+                              <>
+                                Ghế <strong className="text-slate-800">{p.seatNumber}</strong>
+                              </>
+                            ) : (
+                              <span className="font-semibold text-amber-700">
+                                {chosenSeat ? `Sẽ chọn ghế ${chosenSeat}` : 'Chưa chọn ghế (chọn bên dưới hoặc tự gán)'}
+                              </span>
+                            )}{' '}
+                            · Hạng <span className="uppercase">{p.fareClass || 'ECO'}</span> · CCCD: {p.idNumber}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -296,6 +329,48 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
             </div>
           </div>
         </div>
+
+        {/* Sơ đồ A320 chọn ghế miễn phí lúc Online Check-in cho vé chưa chọn ghế lúc đặt */}
+        {lookup && unassignedPending && lookup.onlineCheckInEligible && seatMapData.length > 0 && (
+          <div className="rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  💺 Chọn chỗ ngồi khi Check-in (miễn phí)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Vé của bạn chưa chọn ghế lúc đặt. Hãy bấm chọn 1 ghế trống thuộc hạng{' '}
+                  <strong>{allowedCabinForCheckIn === 'BUSINESS' ? 'Thương gia (hàng 1–2)' : 'Phổ thông (hàng 3–10)'}</strong>{' '}
+                  rồi bấm <strong>Check-in</strong> (hoặc để trống để hãng tự sắp xếp).
+                </p>
+              </div>
+              {chosenSeat && (
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-900">
+                    Đang chọn: Ghế {chosenSeat}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setChosenSeat('')}
+                    className="text-xs font-semibold text-slate-500 hover:text-vj-red"
+                  >
+                    Bỏ chọn
+                  </button>
+                </div>
+              )}
+            </div>
+            <AircraftSeatMap
+              seats={seatMapData}
+              mode="booking"
+              orientation="horizontal"
+              aircraftTitle={`CHỌN GHẾ CHECK-IN · ${flight?.flightNumber || passengers[0]?.flightNumber || ''}`}
+              selectedSeatCode={chosenSeat}
+              allowedCabin={allowedCabinForCheckIn}
+              onSeatClick={(s) => setChosenSeat((prev) => (prev === s.code ? '' : s.code))}
+              showPriceLegend={false}
+            />
+          </div>
+        )}
 
         {/* Thẻ lên máy bay điện tử đã cấp */}
         {issuedPasses.length > 0 && (

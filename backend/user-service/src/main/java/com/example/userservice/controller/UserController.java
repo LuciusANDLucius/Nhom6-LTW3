@@ -1,5 +1,6 @@
 package com.example.userservice.controller;
 
+import com.example.userservice.dto.AdminUserRequest;
 import com.example.userservice.dto.AuthResponse;
 import com.example.userservice.dto.LoginRequest;
 import com.example.userservice.dto.RegisterRequest;
@@ -11,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/users")
@@ -51,5 +53,27 @@ public class UserController {
     @PostMapping("/login")
     public AuthResponse login(@RequestBody LoginRequest request) {
         return service.login(request.getEmail(), request.getPassword());
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public UserDTO createByAdmin(@RequestHeader(value = "X-User-Role", required = false) String role,
+                                 @RequestBody AdminUserRequest request) {
+        if (!"ADMIN".equals(role)) {
+            throw new ForbiddenException("Chỉ quản trị viên mới được thêm người dùng!");
+        }
+        return service.createByAdmin(request);
+    }
+
+    @PatchMapping("/{id}/status")
+    public UserDTO updateStatusByAdmin(@PathVariable Long id,
+                                       @RequestHeader(value = "X-User-Id", required = false) Long requesterId,
+                                       @RequestHeader(value = "X-User-Role", required = false) String role,
+                                       @RequestBody Map<String, String> body) {
+        if (!"ADMIN".equals(role)) {
+            throw new ForbiddenException("Chỉ quản trị viên mới được khóa hoặc mở khóa tài khoản!");
+        }
+        String status = body == null ? null : body.get("status");
+        return service.updateStatusByAdmin(id, status, requesterId);
     }
 }

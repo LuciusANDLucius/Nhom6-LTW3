@@ -76,7 +76,7 @@ export default function AirlineUsersPage({ currentEmail }) {
         </Notice>
       )}
 
-      <form onSubmit={handleCreate} className="adm-card grid grid-cols-1 gap-3 p-5 md:grid-cols-5">
+      <form onSubmit={handleCreate} autoComplete="off" className="adm-card grid grid-cols-1 gap-3 p-5 md:grid-cols-5">
         <input
           required
           placeholder="Họ tên"
@@ -87,6 +87,7 @@ export default function AirlineUsersPage({ currentEmail }) {
         <input
           required
           type="email"
+          autoComplete="off"
           placeholder="Email đăng nhập"
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -96,6 +97,7 @@ export default function AirlineUsersPage({ currentEmail }) {
           required
           type="password"
           minLength={6}
+          autoComplete="new-password"
           placeholder="Mật khẩu (≥ 6 ký tự)"
           value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -118,7 +120,8 @@ export default function AirlineUsersPage({ currentEmail }) {
       </form>
 
       <div className="adm-card overflow-hidden">
-        <table className="adm-table">
+        <div className="overflow-x-auto">
+          <table className="adm-table">
           <thead>
             <tr>
               <th>ID</th>
@@ -177,7 +180,8 @@ export default function AirlineUsersPage({ currentEmail }) {
             ))}
             {users.length === 0 && <EmptyRow colSpan={6} icon="👤" text="Chưa có tài khoản." />}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

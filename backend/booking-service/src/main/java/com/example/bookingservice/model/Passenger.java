@@ -15,8 +15,10 @@ public class Passenger {
 
     private String idNumber;
 
+    @Column(nullable = true)
     private Long seatId;
 
+    @Column(length = 10, nullable = true)
     private String seatNumber;
 
     public Passenger() {}

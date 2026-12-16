@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS users (
     password   VARCHAR(255) NOT NULL,              -- mã hóa BCrypt
     full_name  VARCHAR(100) NOT NULL,
     phone      VARCHAR(20),
-    role       VARCHAR(20)  NOT NULL DEFAULT 'USER', -- USER | ADMIN
+    role       VARCHAR(20)  NOT NULL DEFAULT 'USER',   -- USER | ADMIN
+    status     VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE', -- ACTIVE | LOCKED
     created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

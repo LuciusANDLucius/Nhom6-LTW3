@@ -92,6 +92,17 @@ export const airlineApi = {
     api.post(`/admin/flights/${flightNumber}/status`, data, { params: { date } }).then((res) => res.data),
   updateOperation: (flightNumber, date, data) =>
     api.patch(`/admin/flights/${flightNumber}/operation`, data, { params: { date } }).then((res) => res.data),
+  // Quản lý tồn kho & trạng thái ghế thuộc Hãng bay (chỉ AIRLINE_ADMIN / FLIGHT_OPERATOR được đổi trạng thái)
+  flightSeats: (flightNumber, date) =>
+    api.get(`/admin/flights/${encodeURIComponent(flightNumber)}/seats`, { params: { date } }).then((res) => res.data),
+  updateSeatStatus: (flightNumber, date, seatNumber, status) =>
+    api
+      .patch(
+        `/admin/flights/${encodeURIComponent(flightNumber)}/seats/${encodeURIComponent(seatNumber)}/status`,
+        { status },
+        { params: { date } }
+      )
+      .then((res) => res.data),
   // Nhật ký thao tác (AIRLINE_ADMIN / FLIGHT_OPERATOR)
   audit: () => api.get('/admin/audit').then((res) => res.data),
   // Quản lý tài khoản nhân viên & phân quyền vai trò (chỉ AIRLINE_ADMIN)
@@ -111,6 +122,8 @@ export const airlineApi = {
 export const airlineCheckInApi = {
   lookup: (bookingCode, lastName) =>
     api.post('/checkin/lookup', { bookingCode, lastName }).then((res) => res.data),
+  seats: (flightNumber, date) =>
+    api.get('/checkin/seats', { params: { flightNumber, date } }).then((res) => res.data),
   onlineCheckIn: (data) => api.post('/checkin', data).then((res) => res.data),
   boardingPass: (bookingCode, lastName) =>
     api

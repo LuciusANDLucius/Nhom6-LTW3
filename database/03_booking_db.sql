@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS passengers (
     booking_id  BIGINT       NOT NULL,
     full_name   VARCHAR(100) NOT NULL,
     id_number   VARCHAR(20)  NOT NULL,     -- CCCD hoặc passport
-    seat_id     BIGINT       NOT NULL,     -- id ghế từ flight-service
-    seat_number VARCHAR(5)   NOT NULL,
+    seat_id     BIGINT       NULL,         -- id ghế từ flight-service (NULL nếu khách chọn ghế lúc Check-in)
+    seat_number VARCHAR(10)  NULL,
     FOREIGN KEY (booking_id) REFERENCES bookings(id)
 );

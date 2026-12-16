@@ -52,8 +52,19 @@ export default function AirlineStaffCheckInPage() {
   }, [loadManifest]);
 
   const handleCounterCheckIn = async (rec) => {
+    let seatNumber = undefined;
+    if (!rec.seatNumber) {
+      const seatInput = window.prompt(
+        `Hành khách ${rec.passengerName} chưa chọn ghế lúc đặt vé.\nNhập số ghế muốn gán (VD: 6A) hoặc để trống để hệ thống tự chọn ghế trống đúng hạng:`,
+        ''
+      );
+      if (seatInput === null) return;
+      if (seatInput.trim()) seatNumber = seatInput.trim().toUpperCase();
+    }
     const bagsStr = window.prompt(
-      `Check-in tại quầy cho ${rec.passengerName} (${rec.bookingCode} - ghế ${rec.seatNumber}).\nNhập số kiện hành lý ký gửi:`,
+      `Check-in tại quầy cho ${rec.passengerName} (${rec.bookingCode}${
+        rec.seatNumber ? ` - ghế ${rec.seatNumber}` : seatNumber ? ` - gán ghế ${seatNumber}` : ' - tự gán ghế'
+      }).\nNhập số kiện hành lý ký gửi:`,
       String(rec.checkedBaggageCount || 0)
     );
     if (bagsStr === null) return;
@@ -64,6 +75,7 @@ export default function AirlineStaffCheckInPage() {
         bookingCode: rec.bookingCode,
         checkinRecordId: rec.id,
         checkedBaggageCount: bags,
+        seatNumber,
       });
       setNotice({
         type: 'success',
@@ -200,7 +212,14 @@ export default function AirlineStaffCheckInPage() {
                       {r.flightNumber} ({r.from} → {r.to})
                     </div>
                     <div className="text-slate-500">
-                      Ghế <strong className="text-slate-800">{r.seatNumber}</strong> · {formatDateTime(r.departureTime)}
+                      {r.seatNumber ? (
+                        <>
+                          Ghế <strong className="text-slate-800">{r.seatNumber}</strong>
+                        </>
+                      ) : (
+                        <span className="font-semibold text-amber-600">Chưa chọn ghế</span>
+                      )}{' '}
+                      · {formatDateTime(r.departureTime)}
                     </div>
                   </td>
                   <td className="whitespace-nowrap">

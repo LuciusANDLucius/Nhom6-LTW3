@@ -20,6 +20,7 @@ public class RabbitConfig {
     public static final String AIRLINE_EXCHANGE = "airline.exchange";
     public static final String STATUS_CHANGED_KEY = "flight.status.changed";
     public static final String UPSERTED_KEY = "flight.upserted";
+    public static final String SEAT_UPDATED_KEY = "flight.seat.updated";
 
     public static final String BOOKING_EXCHANGE = "booking.exchange";
     public static final String CHECKIN_SYNC_QUEUE = "airline.checkin.sync.queue";

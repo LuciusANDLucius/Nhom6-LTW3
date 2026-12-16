@@ -53,7 +53,14 @@ export default function BookingCard({ booking, onCancel, cancelling }) {
       <div className="mt-3 border-t border-slate-100 pt-2 space-y-0.5 text-xs text-slate-600">
         {(booking.passengers || []).map((p) => (
           <div key={p.id}>
-            {p.fullName} · Ghế <strong>{p.seatNumber}</strong>
+            {p.fullName} ·{' '}
+            {p.seatNumber ? (
+              <>
+                Ghế <strong>{p.seatNumber}</strong>
+              </>
+            ) : (
+              <strong className="text-amber-600">Chọn ghế khi Check-in</strong>
+            )}
           </div>
         ))}
       </div>

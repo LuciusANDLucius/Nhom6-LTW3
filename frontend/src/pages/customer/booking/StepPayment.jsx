@@ -81,12 +81,12 @@ export default function StepPayment({
               <span className="text-slate-500">Hành khách:</span>
               <strong>{confirmedBooking.passengerName}</strong>
             </div>
-            {confirmedBooking.seatNumber && (
-              <div className="flex justify-between">
-                <span className="text-slate-500">Ghế:</span>
-                <strong>{confirmedBooking.seatNumber}</strong>
-              </div>
-            )}
+            <div className="flex justify-between">
+              <span className="text-slate-500">Ghế:</span>
+              <strong>
+                {confirmedBooking.seatNumber || 'Chưa chọn (chọn khi Check-in)'}
+              </strong>
+            </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Chuyến bay:</span>
               <strong>

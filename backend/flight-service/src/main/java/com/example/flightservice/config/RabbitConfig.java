@@ -23,6 +23,10 @@ public class RabbitConfig {
     public static final String FLIGHT_UPSERT_QUEUE = "flight.upsert.queue";
     public static final String AIRLINE_UPSERT_KEY = "flight.upserted";
 
+    // Hãng thay đổi trạng thái ghế: airline.exchange -> flight.seat.queue
+    public static final String FLIGHT_SEAT_QUEUE = "flight.seat.queue";
+    public static final String AIRLINE_SEAT_KEY = "flight.seat.updated";
+
     public static final String FLIGHT_EXCHANGE = "flight.exchange";
     public static final String FLIGHT_CANCELLED_KEY = "flight.cancelled";
     public static final String FLIGHT_DELAYED_KEY = "flight.delayed";
@@ -51,6 +55,16 @@ public class RabbitConfig {
     @Bean
     public Binding flightUpsertBinding(Queue flightUpsertQueue, TopicExchange airlineExchange) {
         return BindingBuilder.bind(flightUpsertQueue).to(airlineExchange).with(AIRLINE_UPSERT_KEY);
+    }
+
+    @Bean
+    public Queue flightSeatQueue() {
+        return new Queue(FLIGHT_SEAT_QUEUE, true);
+    }
+
+    @Bean
+    public Binding flightSeatBinding(Queue flightSeatQueue, TopicExchange airlineExchange) {
+        return BindingBuilder.bind(flightSeatQueue).to(airlineExchange).with(AIRLINE_SEAT_KEY);
     }
 
     @Bean

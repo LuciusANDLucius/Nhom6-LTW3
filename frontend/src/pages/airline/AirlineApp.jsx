@@ -6,6 +6,7 @@ import AirlineDashboardPage from './AirlineDashboardPage';
 import AirlineFleetPage from './AirlineFleetPage';
 import AirlineFlightsPage from './AirlineFlightsPage';
 import AirlineLogin from './AirlineLogin';
+import AirlineSeatsPage from './AirlineSeatsPage';
 import AirlineStaffCheckInPage from './AirlineStaffCheckInPage';
 import AirlineUsersPage from './AirlineUsersPage';
 
@@ -29,6 +30,13 @@ const ALL_TABS = [
     label: 'Chuyến bay',
     icon: '✈️',
     desc: 'Điều hành lịch bay, hoãn/hủy và tiến trình khai thác (sàn quyết định giá bán + phí + thuế)',
+    roles: ['AIRLINE_ADMIN', 'FLIGHT_OPERATOR', 'CHECKIN_STAFF'],
+  },
+  {
+    id: 'seats',
+    label: 'Sơ đồ ghế',
+    icon: '💺',
+    desc: 'Quản lý tồn kho & trạng thái ghế của hãng bay (tự đồng bộ sang Sàn)',
     roles: ['AIRLINE_ADMIN', 'FLIGHT_OPERATOR', 'CHECKIN_STAFF'],
   },
   {
@@ -59,6 +67,7 @@ export default function AirlineApp({ onBackToHome, onOpenPublicCheckIn }) {
   const [user, setUser] = useState(() => airlineAuth.currentUser());
   const [tab, setTab] = useState('dashboard');
   const [fleetNav, setFleetNav] = useState({ aircraft: 'VN-A601', view: 'daily', date: null, month: null });
+  const [seatNav, setSeatNav] = useState({ date: null, flightNumber: null });
 
   const allowedTabs = useMemo(() => {
     const role = user?.role || 'AIRLINE_ADMIN';
@@ -93,6 +102,11 @@ export default function AirlineApp({ onBackToHome, onOpenPublicCheckIn }) {
     setTab('fleet');
   };
 
+  const handleOpenSeats = (flightNumber, date) => {
+    setSeatNav({ flightNumber, date });
+    setTab('seats');
+  };
+
   if (!user) {
     return (
       <AirlineLogin
@@ -107,8 +121,8 @@ export default function AirlineApp({ onBackToHome, onOpenPublicCheckIn }) {
   const canOperate = user.role === 'AIRLINE_ADMIN' || user.role === 'FLIGHT_OPERATOR';
 
   return (
-    <div className="flex min-h-screen bg-slate-100">
-      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-gradient-to-b from-slate-900 to-slate-950 text-slate-300">
+    <div className="flex h-screen w-full overflow-hidden bg-slate-100">
+      <aside className="flex h-full w-60 shrink-0 flex-col bg-gradient-to-b from-slate-900 to-slate-950 text-slate-300">
         <div className="flex items-center gap-3 border-b border-white/10 px-6 py-5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-vj-red to-orange-500 text-lg font-bold text-white shadow-lg">
             ✈
@@ -169,8 +183,8 @@ export default function AirlineApp({ onBackToHome, onOpenPublicCheckIn }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-8 py-4 backdrop-blur">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-6 py-4 backdrop-blur">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-vj-red">
               Cổng quản trị hãng bay · {user.role}
@@ -183,7 +197,7 @@ export default function AirlineApp({ onBackToHome, onOpenPublicCheckIn }) {
           </button>
         </header>
 
-        <main className="flex-1 space-y-5 overflow-y-auto p-8">
+        <main className="flex-1 min-w-0 space-y-5 overflow-y-auto p-6">
           {tab === 'dashboard' && (
             <AirlineDashboardPage onOpenAircraft={handleOpenAircraft} onNavigate={setTab} />
           )}
@@ -196,7 +210,14 @@ export default function AirlineApp({ onBackToHome, onOpenPublicCheckIn }) {
               canOperate={canOperate}
             />
           )}
-          {tab === 'flights' && <AirlineFlightsPage canOperate={canOperate} />}
+          {tab === 'flights' && <AirlineFlightsPage canOperate={canOperate} onViewSeats={handleOpenSeats} />}
+          {tab === 'seats' && (
+            <AirlineSeatsPage
+              initialDate={seatNav.date}
+              initialFlightNumber={seatNav.flightNumber}
+              canOperate={canOperate}
+            />
+          )}
           {tab === 'checkin' && <AirlineStaffCheckInPage />}
           {tab === 'audit' && <AirlineAuditPage />}
           {tab === 'users' && <AirlineUsersPage currentEmail={user.email} />}

@@ -48,8 +48,8 @@ public class CheckInRecord {
     @Column(name = "departure_time", nullable = false)
     private LocalDateTime departureTime;
 
-    @Column(name = "seat_number", nullable = false, length = 5)
-    private String seatNumber;
+    @Column(name = "seat_number", nullable = true, length = 10)
+    private String seatNumber; // NULL nếu khách không chọn ghế khi đặt vé (sẽ chọn lúc Check-in)
 
     @Column(name = "fare_class", length = 20)
     private String fareClass;

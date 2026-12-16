@@ -26,7 +26,7 @@ import java.util.Set;
 @Service
 public class FlightService {
     private static final Set<String> VALID_FLIGHT_STATUSES = Set.of("SCHEDULED", "DELAYED", "CANCELLED");
-    private static final Set<String> VALID_SEAT_STATUSES = Set.of("AVAILABLE", "HELD", "BOOKED");
+    private static final Set<String> VALID_SEAT_STATUSES = Set.of("AVAILABLE", "HELD", "BOOKED", "BLOCKED");
 
     private final FlightRepository repository;
     private final AirportRepository airportRepository;
@@ -115,6 +115,11 @@ public class FlightService {
             if (platformPrice.compareTo(BigDecimal.valueOf(1000)) < 0) {
                 throw new BadRequestException("Giá bán sàn phải tối thiểu 1.000 VND");
             }
+            BigDecimal airlineBase = flight.getAirlineBaseFare() != null ? flight.getAirlineBaseFare() : flight.getPrice();
+            if (airlineBase != null && platformPrice.compareTo(airlineBase) <= 0) {
+                throw new BadRequestException(
+                        "Giá bán sàn phải lớn hơn giá gốc của hãng (" + airlineBase.stripTrailingZeros().toPlainString() + " VND)!");
+            }
             flight.setPlatformPrice(platformPrice);
             flight.setPrice(platformPrice);
         } else {
@@ -189,12 +194,50 @@ public class FlightService {
         Seat seat = seatRepository.findById(seatId)
                 .orElseThrow(() -> new SeatNotFoundException("Không tìm thấy Seat có id = " + seatId));
         if (status == null || !VALID_SEAT_STATUSES.contains(status.trim().toUpperCase())) {
-            throw new BadRequestException("Trạng thái ghế phải là: AVAILABLE, HELD hoặc BOOKED");
+            throw new BadRequestException("Trạng thái ghế phải là: AVAILABLE, HELD, BOOKED hoặc BLOCKED");
         }
         seat.setStatus(status.trim().toUpperCase());
         Seat saved = seatRepository.save(seat);
         seatHoldService.clear(seatId);   // ghế đã đổi trạng thái thì bỏ khóa giữ chỗ
         return saved;
+    }
+
+    /**
+     * Áp dụng sự kiện đổi trạng thái ghế từ Hãng bay (airline-api -> RabbitMQ).
+     * Trả về true nếu tìm thấy và cập nhật thành công.
+     */
+    @CacheEvict(value = "flightSearch", allEntries = true)
+    @Transactional
+    public boolean applyAirlineSeatUpdate(String externalFlightId, String flightNumber,
+                                          LocalDate flightDate, String seatNumber, String status) {
+        if (seatNumber == null || status == null || !VALID_SEAT_STATUSES.contains(status.trim().toUpperCase())) {
+            return false;
+        }
+        Flight flight = externalFlightId != null
+                ? repository.findByExternalId(externalFlightId).orElse(null)
+                : null;
+        if (flight == null && flightNumber != null && flightDate != null) {
+            List<Flight> sameDay = repository.findByFlightNumberAndDepartureTimeBetween(
+                    flightNumber.trim().toUpperCase(),
+                    flightDate.atStartOfDay(),
+                    flightDate.plusDays(1).atStartOfDay());
+            if (!sameDay.isEmpty()) {
+                flight = sameDay.get(0);
+            }
+        }
+        if (flight == null) {
+            return false;
+        }
+        createDefaultSeatsIfEmpty(flight.getId());
+        Seat seat = seatRepository.findByFlightIdAndSeatNumber(flight.getId(), seatNumber.trim().toUpperCase())
+                .orElse(null);
+        if (seat == null) {
+            return false;
+        }
+        seat.setStatus(status.trim().toUpperCase());
+        seatRepository.save(seat);
+        seatHoldService.clear(seat.getId());
+        return true;
     }
 
     /**

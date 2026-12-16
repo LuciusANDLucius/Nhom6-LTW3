@@ -47,7 +47,7 @@ public class Booking {
 
     private BigDecimal totalPrice;
 
-    // PENDING_PAYMENT | CONFIRMED | EXPIRED | CANCELLED | CANCELLED_BY_AIRLINE
+    // PENDING_PAYMENT | CONFIRMED | EXCHANGED | EXPIRED | CANCELLED | CANCELLED_BY_AIRLINE | REFUND_PENDING | REFUNDED
     @Column(length = 30)
     private String status;
 
@@ -65,6 +65,12 @@ public class Booking {
     private String paymentReference;
 
     private BigDecimal refundAmount;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
+
+    @Column(name = "refund_reference", length = 60)
+    private String refundReference;
 
     @Column(length = 255)
     private String cancelReason;
@@ -167,6 +173,12 @@ public class Booking {
 
     public BigDecimal getRefundAmount() { return refundAmount; }
     public void setRefundAmount(BigDecimal refundAmount) { this.refundAmount = refundAmount; }
+
+    public LocalDateTime getRefundedAt() { return refundedAt; }
+    public void setRefundedAt(LocalDateTime refundedAt) { this.refundedAt = refundedAt; }
+
+    public String getRefundReference() { return refundReference; }
+    public void setRefundReference(String refundReference) { this.refundReference = refundReference; }
 
     public String getCancelReason() { return cancelReason; }
     public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }

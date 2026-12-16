@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { airportApi, bookingApi, flightApi, getErrorMessage, userApi } from '../../api/client';
 import { Avatar, Notice } from '../../components/adminUi';
-import AirportsPage from './AirportsPage';
 import BookingsPage from './BookingsPage';
 import DashboardPage from './DashboardPage';
 import FlightsPage from './FlightsPage';
@@ -12,8 +11,7 @@ import UsersPage from './UsersPage';
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Tổng quan', icon: '📊', group: 'Tổng quan', desc: 'Số liệu chung của hệ thống bán vé' },
   { id: 'flights', label: 'Chuyến bay & Sync', icon: '✈️', group: 'Vận hành', desc: 'Lịch bay đồng bộ từ hãng bay (chỉ xem)' },
-  { id: 'seats', label: 'Sơ đồ ghế', icon: '💺', group: 'Vận hành', desc: 'Xem và giữ/trả ghế của từng chuyến' },
-  { id: 'airports', label: 'Sân bay', icon: '🛫', group: 'Vận hành', desc: 'Danh mục sân bay cất/hạ cánh' },
+  { id: 'seats', label: 'Sơ đồ ghế', icon: '💺', group: 'Vận hành', desc: 'Xem sơ đồ và tình trạng lấp đầy ghế (chỉ xem — hãng bay quản lý)' },
   { id: 'bookings', label: 'Đơn đặt vé', icon: '🎫', group: 'Kinh doanh', desc: 'Tra cứu và hủy đơn đặt vé' },
   { id: 'users', label: 'Người dùng', icon: '👥', group: 'Kinh doanh', desc: 'Tài khoản khách hàng và quản trị' },
 ];
@@ -140,12 +138,12 @@ export default function AdminApp({ onBackToHome }) {
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab);
   const groups = [...new Set(NAV_ITEMS.map((n) => n.group))];
-  const counts = { flights: flights.length, bookings: bookings.length, users: users.length, airports: airports.length };
+  const counts = { flights: flights.length, bookings: bookings.length, users: users.length };
 
   return (
-    <div className="flex min-h-screen bg-slate-100">
-      {/* Sidebar */}
-      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-gradient-to-b from-slate-900 to-slate-950 text-slate-300">
+    <div className="flex h-screen w-full overflow-hidden bg-slate-100">
+      {/* Sidebar cố định */}
+      <aside className="flex h-full w-60 shrink-0 flex-col bg-gradient-to-b from-slate-900 to-slate-950 text-slate-300">
         <div className="flex items-center gap-3 border-b border-white/10 px-6 py-5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-vj-red to-orange-500 text-lg font-bold text-white shadow-lg">
             ✈
@@ -213,8 +211,8 @@ export default function AdminApp({ onBackToHome }) {
       </aside>
 
       {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-8 py-4 backdrop-blur">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-6 py-4 backdrop-blur">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-vj-red">{currentNav?.group}</div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{currentNav?.label}</h1>
@@ -233,7 +231,7 @@ export default function AdminApp({ onBackToHome }) {
           </div>
         </header>
 
-        <main className="flex-1 space-y-5 overflow-y-auto p-8">
+        <main className="flex-1 min-w-0 space-y-5 overflow-y-auto p-6">
           {alert && (
             <Notice type={alert.type === 'error' ? 'error' : 'success'} onClose={() => setAlert(null)}>
               {alert.message}
@@ -261,9 +259,14 @@ export default function AdminApp({ onBackToHome }) {
           {activeTab === 'bookings' && (
             <BookingsPage bookings={bookings} onRefresh={loadData} notify={notify} />
           )}
-          {activeTab === 'users' && <UsersPage users={users} bookings={bookings} />}
-          {activeTab === 'airports' && (
-            <AirportsPage airports={airports} flights={flights} onRefresh={loadData} notify={notify} />
+          {activeTab === 'users' && (
+            <UsersPage
+              users={users}
+              bookings={bookings}
+              currentAdminId={adminUser.id}
+              onRefresh={loadData}
+              notify={notify}
+            />
           )}
           {activeTab === 'seats' && (
             <SeatsPage

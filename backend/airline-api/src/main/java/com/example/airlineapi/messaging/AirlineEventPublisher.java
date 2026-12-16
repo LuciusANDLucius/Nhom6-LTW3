@@ -2,6 +2,7 @@ package com.example.airlineapi.messaging;
 
 import com.example.airlineapi.config.RabbitConfig;
 import com.example.airlineapi.dto.FlightData;
+import com.example.airlineapi.model.AirlineSeatRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -96,6 +97,35 @@ public class AirlineEventPublisher {
                     RabbitConfig.UPSERTED_KEY, flight.flightId(), e.getMessage());
             return "Thao tác đã lưu nhưng chưa gửi được sự kiện RabbitMQ ("
                     + e.getClass().getSimpleName() + "). flight-service sẽ tự cập nhật ở lần đồng bộ tiếp theo.";
+        }
+    }
+
+    /**
+     * Phát sự kiện thay đổi trạng thái ghế (flight.seat.updated) sang flight-service (Sàn)
+     * để Sàn chỉ hiển thị đúng trạng thái ghế do Hãng quản lý.
+     */
+    public String publishSeatStatusUpdated(AirlineSeatRecord seat) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        String eventId = UUID.randomUUID().toString();
+        payload.put("eventId", eventId);
+        payload.put("flightId", seat.getFlightId());
+        payload.put("flightNumber", seat.getFlightNumber());
+        payload.put("flightDate", seat.getFlightDate().toString());
+        payload.put("seatNumber", seat.getSeatNumber());
+        payload.put("seatClass", seat.getSeatClass());
+        payload.put("status", seat.getStatus());
+        payload.put("occurredAt", LocalDateTime.now().toString());
+
+        try {
+            rabbitTemplate.convertAndSend(RabbitConfig.AIRLINE_EXCHANGE, RabbitConfig.SEAT_UPDATED_KEY, payload);
+            log.info("Đã phát sự kiện {} [{}/{}] -> {} (eventId={})",
+                    RabbitConfig.SEAT_UPDATED_KEY, seat.getFlightId(), seat.getSeatNumber(), seat.getStatus(), eventId);
+            return null;
+        } catch (RuntimeException e) {
+            log.error("Không gửi được sự kiện {} cho ghế {}/{}: {}",
+                    RabbitConfig.SEAT_UPDATED_KEY, seat.getFlightId(), seat.getSeatNumber(), e.getMessage());
+            return "Đã lưu trạng thái ghế ở hãng nhưng chưa đồng bộ được sang Sàn qua RabbitMQ ("
+                    + e.getClass().getSimpleName() + ").";
         }
     }
 }

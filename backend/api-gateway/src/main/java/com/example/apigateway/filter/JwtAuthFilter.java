@@ -75,6 +75,10 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.FORBIDDEN,
                     "Lịch bay do hãng bay quản lý. Hãy tạo, sửa hoặc đổi trạng thái chuyến ở trang quản trị của hãng (/airline).");
         }
+        if (isSeatStatusWrite(method, path)) {
+            return reject(exchange, HttpStatus.FORBIDDEN,
+                    "Trạng thái ghế do hãng bay quản lý. Sàn chỉ được xem sơ đồ ghế; hãy thay đổi trạng thái ghế ở cổng hãng bay (/airline).");
+        }
 
         ServerHttpRequest authed = clean.mutate()
                 .header("X-User-Id", claims.getSubject())
@@ -103,7 +107,7 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
     }
 
     // Tạo, sửa, đổi trạng thái, xóa chuyến bay trực tiếp ở flight-service bị chặn: nguồn sự thật là airline-api.
-    // Vẫn cho: đồng bộ (/sync), giữ/nhả ghế và đổi trạng thái ghế (/seats/...).
+    // Vẫn cho: đồng bộ (/sync), giữ/nhả ghế 10 phút (/seats/{id}/hold).
     private boolean isFlightScheduleWrite(HttpMethod method, String path) {
         if (HttpMethod.POST.equals(method)) {
             return path.equals("/api/flights") || path.equals("/api/flights/");
@@ -112,6 +116,12 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return path.matches("/api/flights/\\d+(/status)?");
         }
         return false;
+    }
+
+    // Thay đổi trạng thái ghế trực tiếp qua Gateway bị chặn: chỉ hãng bay (/airline) mới được đổi trạng thái ghế.
+    // Luồng đặt vé nội bộ (booking-service -> flight-service qua Eureka) và giữ/nhả ghế 10p của khách vẫn hoạt động bình thường.
+    private boolean isSeatStatusWrite(HttpMethod method, String path) {
+        return HttpMethod.PATCH.equals(method) && path.matches("/api/flights/seats/\\d+/status");
     }
 
     private boolean needAdmin(HttpMethod method, String path) {
@@ -123,6 +133,15 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
             return true; // đến đây thì không phải GET công khai (VD: sửa giá bán sàn, cấu hình phí/thuế, sync)
         }
         if (HttpMethod.POST.equals(method) && (path.equals("/api/notifications") || path.equals("/api/notifications/"))) {
+            return true;
+        }
+        if (path.equals("/api/users") || path.matches("/api/users/\\d+(/status)?")) {
+            if (HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method)
+                    || HttpMethod.PATCH.equals(method) || HttpMethod.DELETE.equals(method)) {
+                return true;
+            }
+        }
+        if (HttpMethod.POST.equals(method) && path.matches("/api/bookings/\\d+/approve-refund")) {
             return true;
         }
         return HttpMethod.GET.equals(method)

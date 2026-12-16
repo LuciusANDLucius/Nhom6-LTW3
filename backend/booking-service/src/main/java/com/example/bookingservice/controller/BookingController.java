@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 // X-User-Id và X-User-Role do Gateway gắn vào sau khi kiểm tra JWT
 @RestController
@@ -94,7 +95,18 @@ public class BookingController {
     @PutMapping("/{id}/cancel")
     public BookingDTO cancel(@PathVariable Long id,
                              @RequestHeader("X-User-Id") Long userId,
-                             @RequestHeader("X-User-Role") String role) {
-        return service.cancel(id, userId, role);
+                             @RequestHeader("X-User-Role") String role,
+                             @RequestBody(required = false) Map<String, String> body) {
+        String reason = body == null ? null : body.get("reason");
+        return service.cancel(id, userId, role, reason);
+    }
+
+    // Duyệt hoàn tiền cho đơn REFUND_PENDING hoặc CANCELLED_BY_AIRLINE (chỉ ADMIN)
+    @PostMapping("/{id}/approve-refund")
+    public BookingDTO approveRefund(@PathVariable Long id,
+                                    @RequestHeader("X-User-Role") String role,
+                                    @RequestBody(required = false) Map<String, String> body) {
+        String ref = body == null ? null : body.get("refundReference");
+        return service.approveRefund(id, role, ref);
     }
 }

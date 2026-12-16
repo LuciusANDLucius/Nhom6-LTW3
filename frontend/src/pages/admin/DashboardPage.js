@@ -8,7 +8,7 @@ export default function DashboardPage({ flights, airports, bookings, users, onNa
     .filter((f) => f.departureTime && new Date(f.departureTime) >= now)
     .sort((a, b) => new Date(a.departureTime) - new Date(b.departureTime));
 
-  const confirmedBookings = bookings.filter((b) => b.status === 'CONFIRMED');
+  const confirmedBookings = bookings.filter((b) => b.status === 'CONFIRMED' || b.status === 'EXCHANGED');
   const totalRevenue = confirmedBookings.reduce((sum, b) => sum + Number(b.totalPrice || 0), 0);
   const airportMap = Object.fromEntries(airports.map((a) => [a.id, a]));
 
