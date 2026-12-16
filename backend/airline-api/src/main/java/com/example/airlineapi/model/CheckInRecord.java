@@ -9,14 +9,17 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Set;
 
 /**
- * Hồ sơ vé và trạng thái làm thủ tục check-in thuộc hệ thống HÃNG BAY (bảng airline_checkins trong airline_db).
+ * Hồ sơ vé và trạng thái làm thủ tục check-in (DCS) thuộc hệ thống HÃNG BAY (bảng airline_checkins trong airline_db).
  * Đồng bộ bất đồng bộ từ booking-service qua RabbitMQ khi khách thanh toán / đổi vé / hủy vé.
  */
 @Entity
 @Table(name = "airline_checkins")
 public class CheckInRecord {
+    public static final Set<String> VALID_SSR = Set.of("NONE", "WCHR", "UMNR", "PREG");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -74,6 +77,24 @@ public class CheckInRecord {
 
     @Column(name = "checked_baggage_count", nullable = false)
     private int checkedBaggageCount = 0;
+
+    @Column(name = "checked_baggage_weight_kg")
+    private Double checkedBaggageWeightKg = 0.0;
+
+    @Column(name = "baggage_allowance_kg")
+    private Integer baggageAllowanceKg = 0;
+
+    @Column(name = "excess_baggage_fee")
+    private Long excessBaggageFee = 0L;
+
+    @Column(name = "bag_tag_code", length = 40)
+    private String bagTagCode;
+
+    @Column(name = "special_service_code", length = 16)
+    private String specialServiceCode = "NONE";   // NONE | WCHR | UMNR | PREG
+
+    @Column(name = "baggage_offloaded")
+    private Boolean baggageOffloaded = false;
 
     @Column(name = "checkin_channel", length = 20)
     private String checkinChannel;   // ONLINE | COUNTER
@@ -150,6 +171,42 @@ public class CheckInRecord {
 
     public int getCheckedBaggageCount() { return checkedBaggageCount; }
     public void setCheckedBaggageCount(int checkedBaggageCount) { this.checkedBaggageCount = checkedBaggageCount; }
+
+    public double getCheckedBaggageWeightKg() {
+        return checkedBaggageWeightKg == null ? 0.0 : checkedBaggageWeightKg;
+    }
+    public void setCheckedBaggageWeightKg(Double checkedBaggageWeightKg) {
+        this.checkedBaggageWeightKg = checkedBaggageWeightKg == null ? 0.0 : Math.max(0.0, checkedBaggageWeightKg);
+    }
+
+    public int getBaggageAllowanceKg() {
+        return baggageAllowanceKg == null ? 0 : baggageAllowanceKg;
+    }
+    public void setBaggageAllowanceKg(Integer baggageAllowanceKg) {
+        this.baggageAllowanceKg = baggageAllowanceKg == null ? 0 : Math.max(0, baggageAllowanceKg);
+    }
+
+    public long getExcessBaggageFee() {
+        return excessBaggageFee == null ? 0L : excessBaggageFee;
+    }
+    public void setExcessBaggageFee(Long excessBaggageFee) {
+        this.excessBaggageFee = excessBaggageFee == null ? 0L : Math.max(0L, excessBaggageFee);
+    }
+
+    public String getBagTagCode() { return bagTagCode; }
+    public void setBagTagCode(String bagTagCode) { this.bagTagCode = bagTagCode; }
+
+    public String getSpecialServiceCode() {
+        return (specialServiceCode == null || specialServiceCode.isBlank()) ? "NONE" : specialServiceCode;
+    }
+    public void setSpecialServiceCode(String specialServiceCode) {
+        this.specialServiceCode = specialServiceCode;
+    }
+
+    public boolean isBaggageOffloaded() { return Boolean.TRUE.equals(baggageOffloaded); }
+    public void setBaggageOffloaded(Boolean baggageOffloaded) {
+        this.baggageOffloaded = Boolean.TRUE.equals(baggageOffloaded);
+    }
 
     public String getCheckinChannel() { return checkinChannel; }
     public void setCheckinChannel(String checkinChannel) { this.checkinChannel = checkinChannel; }

@@ -1,6 +1,7 @@
 package com.example.airlineapi.dto;
 
 import com.example.airlineapi.model.AirlineSeatRecord;
+import com.example.airlineapi.model.CheckInRecord;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,9 +14,18 @@ public record AirlineSeatDTO(
         String seatNumber,
         String seatClass,
         String status,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String bookingCode,
+        String passengerName,
+        String checkinStatus,
+        boolean occupiedByPassenger
 ) {
     public static AirlineSeatDTO from(AirlineSeatRecord r) {
+        return from(r, null);
+    }
+
+    public static AirlineSeatDTO from(AirlineSeatRecord r, CheckInRecord occupant) {
+        boolean occupied = occupant != null;
         return new AirlineSeatDTO(
                 r.getId(),
                 r.getFlightId(),
@@ -24,7 +34,11 @@ public record AirlineSeatDTO(
                 r.getSeatNumber(),
                 r.getSeatClass(),
                 r.getStatus(),
-                r.getUpdatedAt()
+                r.getUpdatedAt(),
+                occupied ? occupant.getBookingCode() : null,
+                occupied ? occupant.getPassengerName() : null,
+                occupied ? occupant.getCheckinStatus() : null,
+                occupied
         );
     }
 }

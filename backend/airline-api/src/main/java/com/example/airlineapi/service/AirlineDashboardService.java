@@ -55,9 +55,9 @@ public class AirlineDashboardService {
         LocalDate targetDate = date != null ? date : LocalDate.now();
         YearMonth targetMonth = month != null ? month : YearMonth.from(targetDate);
 
-        // 1. Số liệu ngày
+        // 1. Số liệu ngày (chỉ tính chuyến đã PUBLISHED, không tính bản nháp DRAFT)
         List<FlightData> dayFlights = flightRepository.findByFlightDateOrderByDepartureTimeAsc(targetDate)
-                .stream().map(FlightRecord::toData).toList();
+                .stream().filter(r -> !r.isDraft()).map(FlightRecord::toData).toList();
         int dayTotal = dayFlights.size();
         int dayDelayed = (int) dayFlights.stream().filter(f -> "DELAYED".equals(f.status())).count();
         int dayCancelled = (int) dayFlights.stream().filter(f -> "CANCELLED".equals(f.status())).count();
@@ -78,10 +78,11 @@ public class AirlineDashboardService {
                 .map(e -> new PhaseCount(e.getKey(), OperationPhase.labelOf(e.getKey()), e.getValue()))
                 .toList();
 
-        // 3. Số liệu tháng
+        // 3. Số liệu tháng (chỉ tính chuyến đã PUBLISHED)
         LocalDate mStart = targetMonth.atDay(1);
         LocalDate mEnd = targetMonth.atEndOfMonth();
-        List<FlightRecord> monthRecords = flightRepository.findByFlightDateBetweenOrderByDepartureTime(mStart, mEnd);
+        List<FlightRecord> monthRecords = flightRepository.findByFlightDateBetweenOrderByDepartureTime(mStart, mEnd)
+                .stream().filter(r -> !r.isDraft()).toList();
         int mTotal = monthRecords.size();
         int mDelayed = (int) monthRecords.stream().filter(r -> "DELAYED".equals(r.getStatus())).count();
         int mCancelled = (int) monthRecords.stream().filter(r -> "CANCELLED".equals(r.getStatus())).count();

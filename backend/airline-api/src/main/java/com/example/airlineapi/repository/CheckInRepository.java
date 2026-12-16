@@ -13,6 +13,8 @@ public interface CheckInRepository extends JpaRepository<CheckInRecord, Long> {
 
     Optional<CheckInRecord> findByBookingCodeAndIdNumber(String bookingCode, String idNumber);
 
+    Optional<CheckInRecord> findByBoardingPassCode(String boardingPassCode);
+
     List<CheckInRecord> findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(
             String flightNumber, LocalDate flightDate);
 

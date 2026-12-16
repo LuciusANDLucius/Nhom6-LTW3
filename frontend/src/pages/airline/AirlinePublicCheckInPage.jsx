@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { airlineCheckInApi, getAirlineError } from '../../api/airlineClient';
 import AircraftSeatMap from '../../components/AircraftSeatMap';
+import { IconBuilding, IconCheck, IconHome, IconPlane, IconSeat, IconTicket } from '../../components/adminIcons';
 import { Badge, Notice, StatusBadge } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
 
@@ -106,8 +107,8 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
       <header className="border-b border-white/10 bg-slate-950/70 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-vj-red to-orange-500 text-lg font-bold text-white shadow-lg">
-              ✈
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-vj-red to-orange-500 text-white shadow-lg">
+              <IconPlane className="h-5 w-5" />
             </div>
             <div>
               <div className="text-base font-extrabold text-white">Vi Vu Air · Online Check-in</div>
@@ -120,16 +121,18 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
             <button
               type="button"
               onClick={onOpenAirlineAdmin}
-              className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
             >
-              🏢 Nhân viên hãng
+              <IconBuilding className="h-3.5 w-3.5" />
+              <span>Nhân viên hãng</span>
             </button>
             <button
               type="button"
               onClick={onBackToHome}
-              className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
             >
-              ← Về sàn đặt vé
+              <IconHome className="h-3.5 w-3.5" />
+              <span>Về sàn đặt vé</span>
             </button>
           </div>
         </div>
@@ -320,7 +323,8 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
                         onClick={() => handleCheckIn(null)}
                         className="adm-btn-primary"
                       >
-                        {checkingIn ? 'Đang làm thủ tục...' : '✓ Check-in tất cả hành khách'}
+                        <IconCheck className="h-3.5 w-3.5" />
+                        <span>{checkingIn ? 'Đang làm thủ tục...' : 'Check-in tất cả hành khách'}</span>
                       </button>
                     </div>
                   )}
@@ -335,8 +339,9 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
           <div className="rounded-3xl bg-white p-6 shadow-2xl">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
-                <h2 className="text-base font-extrabold text-slate-900">
-                  💺 Chọn chỗ ngồi khi Check-in (miễn phí)
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                  <IconSeat className="h-5 w-5 text-vj-red" />
+                  <span>Chọn chỗ ngồi khi Check-in (miễn phí)</span>
                 </h2>
                 <p className="text-xs text-slate-500">
                   Vé của bạn chưa chọn ghế lúc đặt. Hãy bấm chọn 1 ghế trống thuộc hạng{' '}
@@ -376,13 +381,16 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
         {issuedPasses.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-white">
-              <h2 className="text-lg font-extrabold">🎫 Thẻ lên máy bay điện tử (Boarding Pass)</h2>
+              <h2 className="flex items-center gap-2 text-lg font-extrabold">
+                <IconTicket className="h-5 w-5 text-amber-400" />
+                <span>Thẻ lên máy bay điện tử (Boarding Pass)</span>
+              </h2>
               <button
                 type="button"
                 onClick={() => window.print()}
                 className="rounded-lg bg-white/15 px-3.5 py-1.5 text-xs font-bold hover:bg-white/25"
               >
-                🖨️ In thẻ lên máy bay
+                In thẻ lên máy bay
               </button>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

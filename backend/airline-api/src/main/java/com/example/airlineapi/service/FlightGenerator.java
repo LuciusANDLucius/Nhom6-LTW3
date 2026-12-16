@@ -187,6 +187,8 @@ public class FlightGenerator {
                 id, number, AIRLINE, from, to, dep, arr, fare, status, reason,
                 aircraftCode, aircraftType, legSequence, gate,
                 "DELAYED".equals(status) || delayMinutes > 0, delayMinutes,
-                phase.name(), phase.label(), null, LocalDateTime.now());
+                phase.name(), phase.label(), null, LocalDateTime.now(),
+                "PUBLISHED", null, null, null, false,
+                phase.nextAllowedPhases().stream().map(Enum::name).toList());
     }
 }

@@ -1,6 +1,7 @@
 package com.example.airlineapi.config;
 
 import com.example.airlineapi.model.AirlineUser;
+import com.example.airlineapi.repository.AirlineUserRepository;
 import com.example.airlineapi.security.JwtService;
 import com.example.airlineapi.service.ChaosService;
 import io.jsonwebtoken.Claims;
@@ -22,12 +23,8 @@ import java.security.MessageDigest;
 /**
  * - Giả lập sự cố (chaos) chỉ áp lên /v1/flights/** và /v1/airports/**, KHÔNG áp lên /v1/admin/**, /v1/auth/**, /v1/checkin/** và /v1/health.
  * - /v1/admin/** chấp nhận MỘT trong hai:
- *     1. JWT của nhân viên hãng (header Authorization: Bearer ..., lấy từ /v1/auth/login) với phân quyền rõ theo vai trò:
- *        - AIRLINE_ADMIN: toàn quyền (tài khoản, chaos, lịch bay, tiến trình khai thác, check-in, nhật ký).
- *        - FLIGHT_OPERATOR: điều hành bay (lịch bay, hoãn/hủy, tiến trình khai thác, xem nhật ký).
- *        - CHECKIN_STAFF: nhân viên quầy check-in (xem chuyến bay, xử lý check-in & boarding pass).
- *     2. khóa nội bộ X-Internal-Key (dành cho đồng bộ hệ thống / admin sàn khi được cấp khóa) -> gán quyền AIRLINE_ADMIN.
- * - CORS: cho phép trang web chạy ở localhost gọi trực tiếp airline-api (trang quản trị hãng và trang check-in của hãng).
+ *     1. JWT của nhân viên hãng (Authorization: Bearer ...) với kiểm tra trạng thái LOCKED & phân quyền vai trò + phạm vi sân bay (stationCode).
+ *     2. Khóa nội bộ X-Internal-Key -> gán quyền AIRLINE_ADMIN (stationCode=ALL).
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -35,16 +32,20 @@ public class WebConfig implements WebMvcConfigurer {
     public static final String ACTOR_ATTRIBUTE = "adminActor";
     /** Tên thuộc tính request chứa vai trò người thao tác. */
     public static final String ROLE_ATTRIBUTE = "adminRole";
+    /** Tên thuộc tính request chứa mã sân bay công tác (ALL | SGN | HAN | DAD | PQC). */
+    public static final String STATION_ATTRIBUTE = "adminStation";
 
     private final ChaosService chaosService;
     private final JwtService jwtService;
+    private final AirlineUserRepository userRepository;
 
     @Value("${airline-api.internal-key:}")
     private String internalKey;
 
-    public WebConfig(ChaosService chaosService, JwtService jwtService) {
+    public WebConfig(ChaosService chaosService, JwtService jwtService, AirlineUserRepository userRepository) {
         this.chaosService = chaosService;
         this.jwtService = jwtService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -83,6 +84,7 @@ public class WebConfig implements WebMvcConfigurer {
                     request.setAttribute(ACTOR_ATTRIBUTE,
                             (actor != null && !actor.isBlank()) ? actor.trim() : "internal-admin");
                     request.setAttribute(ROLE_ATTRIBUTE, role);
+                    request.setAttribute(STATION_ATTRIBUTE, AirlineUser.STATION_ALL);
                 }
 
                 authorize(request.getMethod(), request.getRequestURI(), role);
@@ -98,12 +100,22 @@ public class WebConfig implements WebMvcConfigurer {
         } catch (JwtException | IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token không hợp lệ hoặc đã hết hạn");
         }
-        String role = claims.get("role", String.class);
+        String email = claims.getSubject();
+        AirlineUser liveUser = email != null ? userRepository.findByEmail(email).orElse(null) : null;
+        if (liveUser != null && liveUser.isLocked()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản nhân viên đã bị khóa");
+        }
+        String role = liveUser != null ? liveUser.getRole() : claims.get("role", String.class);
         if (role == null || !AirlineUser.VALID_ROLES.contains(role)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản không có vai trò hợp lệ trong hệ thống hãng bay");
         }
-        request.setAttribute(ACTOR_ATTRIBUTE, claims.getSubject());
+        String station = liveUser != null
+                ? liveUser.getStationCode()
+                : (claims.get("stationCode", String.class) != null ? claims.get("stationCode", String.class) : AirlineUser.STATION_ALL);
+
+        request.setAttribute(ACTOR_ATTRIBUTE, email);
         request.setAttribute(ROLE_ATTRIBUTE, role);
+        request.setAttribute(STATION_ATTRIBUTE, station);
         return role;
     }
 
@@ -126,7 +138,23 @@ public class WebConfig implements WebMvcConfigurer {
                     "Chỉ vai trò AIRLINE_ADMIN mới được quản lý tài khoản nhân viên hoặc cấu hình hệ thống");
         }
 
-        // Quản lý check-in tại quầy hãng: AIRLINE_ADMIN hoặc CHECKIN_STAFF
+        // Quản lý đội tàu bay & bảo dưỡng:
+        // - GET: cả 3 vai trò đều được xem
+        // - PATCH trạng thái tàu bay & thêm/xóa lịch bảo dưỡng: AIRLINE_ADMIN hoặc FLIGHT_OPERATOR
+        // - POST/PUT tạo/sửa cấu hình tàu bay: CHỈ AIRLINE_ADMIN
+        if (path.startsWith("/v1/admin/aircraft")) {
+            if ("GET".equalsIgnoreCase(method)) {
+                return;
+            }
+            boolean isMaintenanceOrStatus = path.contains("/maintenance") || path.endsWith("/status");
+            if (isMaintenanceOrStatus && AirlineUser.ROLE_OPERATOR.equals(role)) {
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Chỉ AIRLINE_ADMIN mới được thêm/sửa hồ sơ tàu bay (FLIGHT_OPERATOR được cập nhật trạng thái & bảo dưỡng)");
+        }
+
+        // Quản lý check-in tại quầy hãng: AIRLINE_ADMIN hoặc CHECKIN_STAFF (có kiểm tra phạm vi sân bay trong CheckInService)
         if (path.startsWith("/v1/admin/checkins")) {
             if (AirlineUser.ROLE_CHECKIN.equals(role)) {
                 return;
@@ -144,7 +172,7 @@ public class WebConfig implements WebMvcConfigurer {
                     "Chỉ vai trò FLIGHT_OPERATOR hoặc AIRLINE_ADMIN mới được xem nhật ký vận hành");
         }
 
-        // Quản lý chuyến bay & tiến trình khai thác:
+        // Quản lý chuyến bay, ghế & tiến trình khai thác:
         // - GET: cả 3 vai trò đều được xem
         // - POST/PUT/PATCH/DELETE: chỉ AIRLINE_ADMIN hoặc FLIGHT_OPERATOR
         if (path.startsWith("/v1/admin/flights")) {

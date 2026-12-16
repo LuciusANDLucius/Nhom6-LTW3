@@ -5,7 +5,7 @@ import com.example.airlineapi.model.CheckInRecord;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-// Thông tin vé & thẻ lên máy bay của 1 hành khách tại hệ thống check-in hãng
+// Thông tin vé, hành lý (Bag Tag / quá cước), hỗ trợ đặc biệt (SSR) & thẻ lên máy bay của 1 hành khách
 public record CheckInTicketDTO(
         Long id,
         String bookingCode,
@@ -25,6 +25,12 @@ public record CheckInTicketDTO(
         String gate,
         LocalDateTime boardingTime,
         int checkedBaggageCount,
+        double checkedBaggageWeightKg,
+        int baggageAllowanceKg,
+        long excessBaggageFee,
+        String bagTagCode,
+        String specialServiceCode,
+        boolean baggageOffloaded,
         String checkinChannel,
         String checkedInBy,
         LocalDateTime checkedInAt,
@@ -37,7 +43,10 @@ public record CheckInTicketDTO(
                 r.getDepartureTime(), r.getSeatNumber(), r.getFareClass(),
                 r.getTicketStatus(), r.getCheckinStatus(), r.getBoardingPassCode(),
                 r.getSequenceNumber(), r.getGate(), r.getBoardingTime(),
-                r.getCheckedBaggageCount(), r.getCheckinChannel(), r.getCheckedInBy(),
+                r.getCheckedBaggageCount(), r.getCheckedBaggageWeightKg(), r.getBaggageAllowanceKg(),
+                r.getExcessBaggageFee(), r.getBagTagCode(), r.getSpecialServiceCode(),
+                r.isBaggageOffloaded(),
+                r.getCheckinChannel(), r.getCheckedInBy(),
                 r.getCheckedInAt(), r.getBoardedAt());
     }
 }

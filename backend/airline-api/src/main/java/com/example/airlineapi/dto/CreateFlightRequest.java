@@ -17,6 +17,7 @@ public class CreateFlightRequest {
     private String aircraftType;      // tùy chọn: loại máy bay (VD: Airbus A321neo)
     private Integer legSequence;      // tùy chọn: thứ tự chặng trong ngày của máy bay
     private String gate;              // tùy chọn: cổng khởi hành (VD: G04)
+    private String publishStatus;     // tùy chọn: DRAFT | PUBLISHED (mặc định PUBLISHED)
 
     public String getFlightNumber() { return flightNumber; }
     public void setFlightNumber(String flightNumber) { this.flightNumber = flightNumber; }
@@ -53,4 +54,7 @@ public class CreateFlightRequest {
 
     public String getGate() { return gate; }
     public void setGate(String gate) { this.gate = gate; }
+
+    public String getPublishStatus() { return publishStatus; }
+    public void setPublishStatus(String publishStatus) { this.publishStatus = publishStatus; }
 }

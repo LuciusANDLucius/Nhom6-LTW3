@@ -5,6 +5,7 @@ public record AircraftSummary(
         String aircraftCode,
         String aircraftType,
         String homeBase,
+        String status,
         int legsOnDate,
         int delayedLegs,
         String currentFlightNumber,

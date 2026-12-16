@@ -11,11 +11,15 @@ import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 // Một chuyến bay của hãng (bảng flights trong airline_db)
 @Entity
 @Table(name = "flights")
 public class FlightRecord {
+    public static final String PUBLISH_DRAFT = "DRAFT";
+    public static final String PUBLISH_PUBLISHED = "PUBLISHED";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -56,6 +60,9 @@ public class FlightRecord {
     @Column(name = "status_reason", length = 255)
     private String statusReason;
 
+    @Column(name = "delay_code", length = 20)
+    private String delayCode;   // WEATHER | TECHNICAL | ATC | ROTATIONAL | OPERATIONAL
+
     @Column(name = "aircraft_code", length = 20)
     private String aircraftCode;
 
@@ -83,6 +90,24 @@ public class FlightRecord {
     @Column(name = "operation_manual")
     private Boolean operationManual = false;
 
+    @Column(name = "actual_departure_time")
+    private LocalDateTime actualDepartureTime;   // ATD
+
+    @Column(name = "actual_arrival_time")
+    private LocalDateTime actualArrivalTime;     // ATA
+
+    @Column(name = "publish_status", length = 20)
+    private String publishStatus = PUBLISH_PUBLISHED;   // DRAFT | PUBLISHED
+
+    @Column(name = "flight_closed")
+    private Boolean flightClosed = false;
+
+    @Column(name = "flight_closed_at")
+    private LocalDateTime flightClosedAt;
+
+    @Column(name = "flight_closed_by", length = 100)
+    private String flightClosedBy;
+
     @Column(nullable = false, length = 20)
     private String source;
 
@@ -108,6 +133,7 @@ public class FlightRecord {
         r.baseFare = f.baseFare();
         r.status = f.status();
         r.statusReason = f.statusReason();
+        r.delayCode = f.delayCode();
         r.aircraftCode = f.aircraftCode();
         r.aircraftType = f.aircraftType();
         r.legSequence = f.legSequence();
@@ -118,6 +144,12 @@ public class FlightRecord {
                 : ("CANCELLED".equals(f.status()) ? OperationPhase.CANCELLED.name() : OperationPhase.SCHEDULED.name());
         r.operationNote = f.operationNote();
         r.operationManual = false;
+        r.actualDepartureTime = f.actualDepartureTime();
+        r.actualArrivalTime = f.actualArrivalTime();
+        r.publishStatus = (f.publishStatus() == null || f.publishStatus().isBlank())
+                ? PUBLISH_PUBLISHED
+                : f.publishStatus().trim().toUpperCase();
+        r.flightClosed = f.flightClosed();
         r.source = source;
         r.createdAt = LocalDateTime.now();
         r.updatedAt = r.createdAt;
@@ -129,13 +161,23 @@ public class FlightRecord {
         int delay = computeDelayMinutes();
         boolean isDelayed = "DELAYED".equalsIgnoreCase(status) || delay > 0;
         String effectivePhase = resolveOperationPhase();
+        OperationPhase phaseEnum;
+        try {
+            phaseEnum = OperationPhase.valueOf(effectivePhase);
+        } catch (IllegalArgumentException e) {
+            phaseEnum = OperationPhase.SCHEDULED;
+        }
+        List<String> nextPhases = phaseEnum.nextAllowedPhases().stream().map(Enum::name).toList();
+        String effectivePublish = (publishStatus == null || publishStatus.isBlank()) ? PUBLISH_PUBLISHED : publishStatus;
         return new FlightData(
                 flightId, flightNumber, airline, departureAirport, arrivalAirport,
                 departureTime, arrivalTime, baseFare, status, statusReason,
                 aircraftCode, aircraftType, legSequence, gate,
                 isDelayed, delay,
                 effectivePhase, OperationPhase.labelOf(effectivePhase),
-                operationNote, operationUpdatedAt);
+                operationNote, operationUpdatedAt,
+                effectivePublish, delayCode, actualDepartureTime, actualArrivalTime,
+                Boolean.TRUE.equals(flightClosed), nextPhases);
     }
 
     public int computeDelayMinutes() {
@@ -156,6 +198,10 @@ public class FlightRecord {
             return operationPhase;
         }
         return OperationPhase.estimate(status, departureTime, arrivalTime, LocalDateTime.now()).name();
+    }
+
+    public boolean isDraft() {
+        return PUBLISH_DRAFT.equalsIgnoreCase(publishStatus);
     }
 
     public Long getId() { return id; }
@@ -192,6 +238,9 @@ public class FlightRecord {
     public String getStatusReason() { return statusReason; }
     public void setStatusReason(String statusReason) { this.statusReason = statusReason; }
 
+    public String getDelayCode() { return delayCode; }
+    public void setDelayCode(String delayCode) { this.delayCode = delayCode; }
+
     public String getAircraftCode() { return aircraftCode; }
     public void setAircraftCode(String aircraftCode) { this.aircraftCode = aircraftCode; }
 
@@ -218,6 +267,26 @@ public class FlightRecord {
 
     public boolean isOperationManual() { return Boolean.TRUE.equals(operationManual); }
     public void setOperationManual(boolean operationManual) { this.operationManual = operationManual; }
+
+    public LocalDateTime getActualDepartureTime() { return actualDepartureTime; }
+    public void setActualDepartureTime(LocalDateTime actualDepartureTime) { this.actualDepartureTime = actualDepartureTime; }
+
+    public LocalDateTime getActualArrivalTime() { return actualArrivalTime; }
+    public void setActualArrivalTime(LocalDateTime actualArrivalTime) { this.actualArrivalTime = actualArrivalTime; }
+
+    public String getPublishStatus() {
+        return (publishStatus == null || publishStatus.isBlank()) ? PUBLISH_PUBLISHED : publishStatus;
+    }
+    public void setPublishStatus(String publishStatus) { this.publishStatus = publishStatus; }
+
+    public boolean isFlightClosed() { return Boolean.TRUE.equals(flightClosed); }
+    public void setFlightClosed(boolean flightClosed) { this.flightClosed = flightClosed; }
+
+    public LocalDateTime getFlightClosedAt() { return flightClosedAt; }
+    public void setFlightClosedAt(LocalDateTime flightClosedAt) { this.flightClosedAt = flightClosedAt; }
+
+    public String getFlightClosedBy() { return flightClosedBy; }
+    public void setFlightClosedBy(String flightClosedBy) { this.flightClosedBy = flightClosedBy; }
 
     public String getSource() { return source; }
 

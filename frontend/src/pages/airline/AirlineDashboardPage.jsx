@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { airlineApi, getAirlineError } from '../../api/airlineClient';
+import {
+  IconCalendar,
+  IconFile,
+  IconPlane,
+  IconRefresh,
+  IconShield,
+  IconTicket,
+} from '../../components/adminIcons';
 import { Badge, EmptyRow, Notice, StatCard, StatusBadge } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
 
@@ -37,6 +45,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
   const topRoutes = data?.topRoutes || [];
   const recentAudit = data?.recentAudit || [];
   const maxRoute = topRoutes[0]?.totalFlights || 1;
+  const groundedCount = fleet.filter((a) => a.status && a.status !== 'ACTIVE').length;
 
   return (
     <div className="space-y-6">
@@ -57,16 +66,12 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
           </label>
           <label className="flex items-center gap-2 font-semibold text-slate-600">
             <span>Tháng tổng hợp:</span>
-            <input
-              type="month"
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-              className="adm-input"
-            />
+            <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="adm-input" />
           </label>
         </div>
         <button type="button" onClick={load} disabled={loading} className="adm-btn-ghost">
-          {loading ? 'Đang tải...' : '↻ Cập nhật số liệu'}
+          <IconRefresh className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-vj-red' : ''}`} />
+          <span>{loading ? 'Đang tải...' : 'Cập nhật số liệu'}</span>
         </button>
       </div>
 
@@ -75,7 +80,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
       {/* 4 thẻ tổng quan */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          icon="✈️"
+          icon={<IconPlane className="h-5 w-5" />}
           label={`Chuyến ngày ${date}`}
           value={daily ? daily.totalFlights : '—'}
           sub={
@@ -86,7 +91,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
           onClick={() => onNavigate('flights')}
         />
         <StatCard
-          icon="📅"
+          icon={<IconCalendar className="h-5 w-5" />}
           tone="indigo"
           label={`Khai thác tháng ${month}`}
           value={monthly ? `${monthly.totalFlights} chuyến` : '—'}
@@ -98,19 +103,21 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
           onClick={() => onNavigate('fleet')}
         />
         <StatCard
-          icon="🛫"
+          icon={<IconShield className="h-5 w-5" />}
           tone="amber"
           label="Đội tàu bay"
-          value={data ? `${data.fleetSize} máy bay` : '—'}
+          value={data ? `${data.fleetSize} tàu bay` : '—'}
           sub={
-            daily?.avgDelayMinutes
+            groundedCount > 0
+              ? `${groundedCount} tàu bay đang bảo dưỡng/AOG`
+              : daily?.avgDelayMinutes
               ? `Trễ TB hôm nay ${daily.avgDelayMinutes} phút`
-              : 'Hoạt động ổn định · lịch tới 10/02/2027'
+              : '100% tàu bay sẵn sàng khai thác'
           }
           onClick={() => onNavigate('fleet')}
         />
         <StatCard
-          icon="🪪"
+          icon={<IconTicket className="h-5 w-5" />}
           tone="green"
           label="Check-in hãng hôm nay"
           value={ci ? `${ci.checkedIn + ci.boarded} / ${ci.totalActiveTickets}` : '—'}
@@ -137,7 +144,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
                 <div key={p.phase}>
                   <div className="mb-1 flex items-center justify-between text-xs">
                     <StatusBadge status={p.phase} label={p.label} />
-                    <span className="font-bold text-slate-700">{p.count}</span>
+                    <span className="font-bold tabular-nums text-slate-700">{p.count}</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div
@@ -179,13 +186,13 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
                       style={{ width: `${(r.totalFlights / maxRoute) * 100}%` }}
                     />
                   </div>
-                  <span className="w-24 shrink-0 text-right text-xs font-semibold text-slate-700">
+                  <span className="w-24 shrink-0 text-right text-xs font-semibold tabular-nums text-slate-700">
                     {r.totalFlights} chuyến
                   </span>
-                  <span className="w-24 shrink-0 text-right text-xs text-amber-600">
+                  <span className="w-24 shrink-0 text-right text-xs tabular-nums text-amber-600">
                     Trễ: {r.delayedFlights}
                   </span>
-                  <span className="w-20 shrink-0 text-right text-xs font-bold text-emerald-600">
+                  <span className="w-20 shrink-0 text-right text-xs font-bold tabular-nums text-emerald-600">
                     OTP {r.onTimeRate}%
                   </span>
                 </div>
@@ -201,7 +208,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
           <div>
             <h2 className="text-base font-bold text-slate-900">Tình trạng đội tàu bay ngày {date}</h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Theo dõi chặng hiện tại, số chặng trễ và tiến trình khai thác của từng máy bay
+              Theo dõi tình trạng kỹ thuật (ACTIVE/MAINTENANCE/AOG), chặng hiện tại và tiến trình khai thác
             </p>
           </div>
           <button
@@ -209,7 +216,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
             onClick={() => onNavigate('fleet')}
             className="text-sm font-semibold text-vj-red hover:underline"
           >
-            Xem lịch ngày & tháng →
+            Quản lý đội tàu bay & bảo dưỡng →
           </button>
         </div>
         <div className="overflow-x-auto">
@@ -218,8 +225,9 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
               <tr>
                 <th>Tàu bay</th>
                 <th>Loại máy bay</th>
+                <th>Trạng thái</th>
                 <th>Căn cứ</th>
-                <th>Chặng trong ngày</th>
+                <th>Chặng ngày</th>
                 <th>Delay</th>
                 <th>Chuyến đang / kế tiếp</th>
                 <th>Tiến trình khai thác</th>
@@ -231,6 +239,9 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
                 <tr key={a.aircraftCode}>
                   <td className="whitespace-nowrap font-extrabold text-vj-red">{a.aircraftCode}</td>
                   <td className="whitespace-nowrap text-slate-700">{a.aircraftType}</td>
+                  <td className="whitespace-nowrap">
+                    <StatusBadge status={a.status || 'ACTIVE'} />
+                  </td>
                   <td className="whitespace-nowrap">
                     <Badge tone="gray">{a.homeBase}</Badge>
                   </td>
@@ -274,7 +285,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
                 </tr>
               ))}
               {fleet.length === 0 && !loading && (
-                <EmptyRow colSpan={8} icon="🛫" text="Chưa có dữ liệu đội tàu bay." />
+                <EmptyRow colSpan={9} icon={<IconPlane className="h-5 w-5" />} text="Chưa có dữ liệu đội tàu bay." />
               )}
             </tbody>
           </table>
@@ -317,7 +328,7 @@ export default function AirlineDashboardPage({ onOpenAircraft, onNavigate }) {
                 </tr>
               ))}
               {recentAudit.length === 0 && (
-                <EmptyRow colSpan={5} icon="📋" text="Chưa có thao tác nào được ghi nhận." />
+                <EmptyRow colSpan={5} icon={<IconFile className="h-5 w-5" />} text="Chưa có thao tác nào được ghi nhận." />
               )}
             </tbody>
           </table>

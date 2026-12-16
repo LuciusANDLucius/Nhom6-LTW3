@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -17,10 +18,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Quản lý tài khoản nhân viên hãng bay (bảng airline_users): xem, tạo, đổi vai trò, đổi mật khẩu, xóa.
+// Quản lý tài khoản nhân viên hãng bay (bảng airline_users): xem, tạo, đổi vai trò, gán sân bay công tác, khóa/mở khóa, đổi mật khẩu, xóa.
 // Chỉ vai trò AIRLINE_ADMIN mới được truy cập (xem WebConfig).
 @RestController
 @RequestMapping("/v1/admin/users")
@@ -35,13 +37,16 @@ public class UserAdminController {
     }
 
     private static Map<String, Object> view(AirlineUser u) {
-        return Map.of(
-                "id", u.getId(),
-                "email", u.getEmail(),
-                "fullName", u.getFullName(),
-                "role", u.getRole(),
-                "permissions", AirlineUser.permissionsOf(u.getRole()),
-                "createdAt", String.valueOf(u.getCreatedAt()));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", u.getId());
+        m.put("email", u.getEmail());
+        m.put("fullName", u.getFullName());
+        m.put("role", u.getRole());
+        m.put("status", u.getStatus());
+        m.put("stationCode", u.getStationCode());
+        m.put("permissions", AirlineUser.permissionsOf(u.getRole()));
+        m.put("createdAt", String.valueOf(u.getCreatedAt()));
+        return m;
     }
 
     private static String actorOf(HttpServletRequest request) {
@@ -66,6 +71,23 @@ public class UserAdminController {
         return normalized;
     }
 
+    private static String parseStation(String raw, String defaultStation) {
+        if (raw == null || raw.isBlank()) {
+            return defaultStation;
+        }
+        String normalized = raw.trim().toUpperCase();
+        if (!AirlineUser.VALID_STATIONS.contains(normalized)) {
+            throw new BadRequestException("Sân bay công tác không hợp lệ. Chỉ chấp nhận: " + AirlineUser.VALID_STATIONS);
+        }
+        return normalized;
+    }
+
+    private long activeAdminCount() {
+        long active = users.countByRoleAndStatus(AirlineUser.ROLE_ADMIN, AirlineUser.STATUS_ACTIVE);
+        // Dữ liệu cũ trước migration có thể có status NULL -> fallback sang countByRole nếu active=0
+        return active > 0 ? active : users.countByRole(AirlineUser.ROLE_ADMIN);
+    }
+
     @GetMapping
     public List<Map<String, Object>> list() {
         return users.findAll().stream().map(UserAdminController::view).toList();
@@ -86,8 +108,10 @@ public class UserAdminController {
             throw new BadRequestException("Email này đã có tài khoản");
         }
         String role = parseRole(body.get("role"), AirlineUser.ROLE_OPERATOR);
-        AirlineUser saved = users.save(new AirlineUser(email, encoder.encode(body.get("password")), fullName, role));
-        audit.record(actorOf(http), "CREATE_USER", email, "Tạo tài khoản " + fullName + " (" + role + ")");
+        String station = parseStation(body.get("stationCode"), AirlineUser.STATION_ALL);
+        AirlineUser saved = users.save(new AirlineUser(email, encoder.encode(body.get("password")), fullName, role, station));
+        audit.record(actorOf(http), "CREATE_USER", email,
+                "Tạo tài khoản " + fullName + " (" + role + ", trạm " + station + ")");
         return view(saved);
     }
 
@@ -103,13 +127,57 @@ public class UserAdminController {
             if (u.getEmail().equalsIgnoreCase(actorOf(http))) {
                 throw new BadRequestException("Không thể tự hạ quyền tài khoản đang đăng nhập");
             }
-            if (users.countByRole(AirlineUser.ROLE_ADMIN) <= 1) {
-                throw new BadRequestException("Phải còn ít nhất một tài khoản AIRLINE_ADMIN");
+            if (!u.isLocked() && activeAdminCount() <= 1) {
+                throw new BadRequestException("Phải còn ít nhất một tài khoản AIRLINE_ADMIN đang hoạt động");
             }
         }
         String oldRole = u.getRole();
         users.save(u.withRole(newRole));
         audit.record(actorOf(http), "CHANGE_ROLE", u.getEmail(), oldRole + " -> " + newRole);
+        return view(u);
+    }
+
+    @PatchMapping("/{id}/status")
+    public Map<String, Object> changeStatus(@PathVariable Long id, @RequestBody Map<String, String> body,
+                                            HttpServletRequest http) {
+        String raw = body == null ? null : body.get("status");
+        if (raw == null || raw.isBlank()) {
+            throw new BadRequestException("Cần truyền trạng thái ACTIVE hoặc LOCKED");
+        }
+        String nextStatus = raw.trim().toUpperCase();
+        if (!AirlineUser.VALID_STATUSES.contains(nextStatus)) {
+            throw new BadRequestException("Trạng thái tài khoản chỉ chấp nhận ACTIVE hoặc LOCKED");
+        }
+        AirlineUser u = users.findById(id).orElseThrow(() -> new NotFoundException("Không tìm thấy tài khoản"));
+        if (AirlineUser.STATUS_LOCKED.equals(nextStatus)) {
+            if (u.getEmail().equalsIgnoreCase(actorOf(http))) {
+                throw new BadRequestException("Không thể tự khóa tài khoản đang đăng nhập");
+            }
+            if (AirlineUser.ROLE_ADMIN.equals(u.getRole()) && !u.isLocked() && activeAdminCount() <= 1) {
+                throw new BadRequestException("Phải còn ít nhất một tài khoản AIRLINE_ADMIN đang hoạt động");
+            }
+        }
+        users.save(u.withStatus(nextStatus));
+        String action = AirlineUser.STATUS_LOCKED.equals(nextStatus) ? "LOCK_USER" : "UNLOCK_USER";
+        audit.record(actorOf(http), action, u.getEmail(),
+                AirlineUser.STATUS_LOCKED.equals(nextStatus)
+                        ? "Khóa mềm tài khoản nhân viên (" + u.getRole() + ")"
+                        : "Mở khóa tài khoản nhân viên (" + u.getRole() + ")");
+        return view(u);
+    }
+
+    @PutMapping("/{id}/station")
+    public Map<String, Object> changeStation(@PathVariable Long id, @RequestBody Map<String, String> body,
+                                             HttpServletRequest http) {
+        String nextStation = parseStation(body == null ? null : body.get("stationCode"), null);
+        if (nextStation == null) {
+            throw new BadRequestException("Cần chọn mã sân bay công tác (ALL, SGN, HAN, DAD hoặc PQC)");
+        }
+        AirlineUser u = users.findById(id).orElseThrow(() -> new NotFoundException("Không tìm thấy tài khoản"));
+        String oldStation = u.getStationCode();
+        users.save(u.withStationCode(nextStation));
+        audit.record(actorOf(http), "CHANGE_STATION", u.getEmail(),
+                "Đổi phạm vi sân bay: " + oldStation + " -> " + nextStation);
         return view(u);
     }
 
@@ -129,8 +197,8 @@ public class UserAdminController {
         if (u.getEmail().equalsIgnoreCase(actorOf(http))) {
             throw new BadRequestException("Không thể tự xóa tài khoản đang đăng nhập");
         }
-        if (AirlineUser.ROLE_ADMIN.equals(u.getRole()) && users.countByRole(AirlineUser.ROLE_ADMIN) <= 1) {
-            throw new BadRequestException("Phải còn ít nhất một tài khoản AIRLINE_ADMIN");
+        if (AirlineUser.ROLE_ADMIN.equals(u.getRole()) && !u.isLocked() && activeAdminCount() <= 1) {
+            throw new BadRequestException("Phải còn ít nhất một tài khoản AIRLINE_ADMIN đang hoạt động");
         }
         users.delete(u);
         audit.record(actorOf(http), "DELETE_USER", u.getEmail(), "Xóa tài khoản (" + u.getRole() + ")");

@@ -20,6 +20,13 @@ public class AirlineUser {
     public static final String ROLE_CHECKIN = "CHECKIN_STAFF";         // Nhân viên quầy check-in của hãng
     public static final Set<String> VALID_ROLES = Set.of(ROLE_ADMIN, ROLE_OPERATOR, ROLE_CHECKIN);
 
+    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_LOCKED = "LOCKED";
+    public static final Set<String> VALID_STATUSES = Set.of(STATUS_ACTIVE, STATUS_LOCKED);
+
+    public static final String STATION_ALL = "ALL";
+    public static final Set<String> VALID_STATIONS = Set.of("ALL", "SGN", "HAN", "DAD", "PQC");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -36,6 +43,12 @@ public class AirlineUser {
     @Column(nullable = false, length = 20)
     private String role;
 
+    @Column(length = 20)
+    private String status = STATUS_ACTIVE;       // ACTIVE | LOCKED
+
+    @Column(name = "station_code", length = 10)
+    private String stationCode = STATION_ALL;    // ALL | SGN | HAN | DAD | PQC (phạm vi sân bay cho CHECKIN_STAFF)
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -43,10 +56,16 @@ public class AirlineUser {
     }
 
     public AirlineUser(String email, String passwordHash, String fullName, String role) {
+        this(email, passwordHash, fullName, role, STATION_ALL);
+    }
+
+    public AirlineUser(String email, String passwordHash, String fullName, String role, String stationCode) {
         this.email = email;
         this.password = passwordHash;
         this.fullName = fullName;
         this.role = role;
+        this.status = STATUS_ACTIVE;
+        this.stationCode = (stationCode == null || stationCode.isBlank()) ? STATION_ALL : stationCode.trim().toUpperCase();
         this.createdAt = LocalDateTime.now();
     }
 
@@ -60,10 +79,24 @@ public class AirlineUser {
         return this;
     }
 
+    public AirlineUser withStatus(String newStatus) {
+        this.status = newStatus;
+        return this;
+    }
+
+    public AirlineUser withStationCode(String newStation) {
+        this.stationCode = newStation;
+        return this;
+    }
+
+    public boolean isLocked() {
+        return STATUS_LOCKED.equalsIgnoreCase(status);
+    }
+
     public static List<String> permissionsOf(String role) {
         if (ROLE_ADMIN.equals(role)) {
-            return List.of("FLIGHT_READ", "FLIGHT_WRITE", "OPERATION_WRITE", "CHECKIN_MANAGE",
-                    "AUDIT_READ", "USER_MANAGE", "CHAOS_MANAGE");
+            return List.of("FLIGHT_READ", "FLIGHT_WRITE", "OPERATION_WRITE", "FLEET_MANAGE",
+                    "CHECKIN_MANAGE", "AUDIT_READ", "USER_MANAGE", "CHAOS_MANAGE");
         }
         if (ROLE_OPERATOR.equals(role)) {
             return List.of("FLIGHT_READ", "FLIGHT_WRITE", "OPERATION_WRITE", "AUDIT_READ");
@@ -83,6 +116,14 @@ public class AirlineUser {
     public String getFullName() { return fullName; }
 
     public String getRole() { return role; }
+
+    public String getStatus() {
+        return (status == null || status.isBlank()) ? STATUS_ACTIVE : status;
+    }
+
+    public String getStationCode() {
+        return (stationCode == null || stationCode.isBlank()) ? STATION_ALL : stationCode;
+    }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

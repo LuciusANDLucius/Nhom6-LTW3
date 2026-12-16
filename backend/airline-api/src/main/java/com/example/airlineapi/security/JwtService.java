@@ -33,6 +33,7 @@ public class JwtService {
                 .subject(user.getEmail())
                 .claim("role", user.getRole())
                 .claim("name", user.getFullName())
+                .claim("stationCode", user.getStationCode())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMs))
                 .signWith(key)

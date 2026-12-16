@@ -105,26 +105,32 @@ function SeatCell({
     } else if (status === 'BOOKED') {
       bgClass = 'bg-slate-700 border-slate-800 text-white';
       cushionClass = 'bg-slate-900';
-      symbol = '×';
+      symbol = realSeat?.occupiedByPassenger ? '●' : '×';
     } else if (status === 'BLOCKED') {
       bgClass = 'bg-slate-300 border-slate-400 text-slate-600';
       cushionClass = 'bg-slate-400';
       symbol = '⊘';
     }
+    if (selected) {
+      bgClass += ' ring-2 ring-[#E1251B] ring-offset-1 scale-110 z-10 shadow-md';
+    }
   }
 
   const priceText = formatPrice ? formatPrice(zone.price) : `${zone.price.toLocaleString('vi-VN')}đ`;
+  const occupantInfo = realSeat?.passengerName
+    ? ` · Hành khách: ${realSeat.passengerName} (${realSeat.bookingCode})`
+    : '';
   const tooltip =
     mode === 'booking'
       ? disabled
         ? `Ghế ${code} — ${STATUS_LABEL[status] || 'Không khả dụng'}`
         : `Ghế ${code} — ${zone.label} (${priceText})`
-      : `Ghế ${code} — ${zone.shortLabel} · ${STATUS_LABEL[status] || status}${
-          mode === 'airline' ? ' (Bấm để đổi trạng thái)' : ' (Chỉ xem)'
+      : `Ghế ${code} — ${zone.shortLabel} · ${STATUS_LABEL[status] || status}${occupantInfo}${
+          mode === 'airline' ? ' (Bấm để xem & điều chỉnh)' : ''
         }`;
 
   const sizeClass = isHorizontal ? 'w-9 h-8' : 'w-full h-9';
-  const clickable = (mode === 'booking' && !disabled) || mode === 'airline';
+  const clickable = (mode === 'booking' && !disabled) || Boolean(onClick);
 
   const content = (
     <>
@@ -211,7 +217,7 @@ export default function AircraftSeatMap({
         label: zone.label,
         price: zone.price,
       });
-    } else if (mode === 'airline' && realSeat) {
+    } else if (realSeat) {
       onSeatClick(realSeat);
     }
   };
@@ -220,9 +226,8 @@ export default function AircraftSeatMap({
     const code = `${row}${col}`;
     const realSeat = seatMap[code];
     const selected =
-      mode === 'booking' &&
-      ((selectedSeatCode && selectedSeatCode === code) ||
-        (selectedSeatId != null && realSeat?.id === selectedSeatId));
+      (selectedSeatCode && selectedSeatCode === code) ||
+      (mode === 'booking' && selectedSeatId != null && realSeat?.id === selectedSeatId);
     const disabled = isBookingDisabled(row, realSeat);
 
     return (
@@ -236,7 +241,7 @@ export default function AircraftSeatMap({
         disabled={disabled}
         busy={busySeat === code}
         orientation={orientation}
-        onClick={() => handleClick(row, col)}
+        onClick={onSeatClick ? () => handleClick(row, col) : undefined}
         formatPrice={formatPrice}
       />
     );

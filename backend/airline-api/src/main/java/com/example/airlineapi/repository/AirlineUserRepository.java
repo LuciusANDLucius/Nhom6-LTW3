@@ -9,4 +9,6 @@ public interface AirlineUserRepository extends JpaRepository<AirlineUser, Long> 
     Optional<AirlineUser> findByEmail(String email);
 
     long countByRole(String role);
+
+    long countByRoleAndStatus(String role, String status);
 }

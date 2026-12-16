@@ -19,8 +19,9 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * Quản lý tồn kho & trạng thái ghế thuộc HÃNG BAY.
- * Sơ đồ mặc định: 10 hàng x 6 cột (A-F): hàng 1-2 BUSINESS, hàng 3-10 ECONOMY (khớp với flight-service).
+ * Quản lý tồn kho & trạng thái ghế thuộc HÃNG BAY (Source of Truth).
+ * - Sơ đồ mặc định: 10 hàng x 6 cột (A-F): hàng 1-2 BUSINESS, hàng 3-10 ECONOMY (khớp với flight-service).
+ * - Bảo vệ ghế đang có hành khách ACTIVE: không cho mở bán/khóa đè gây bán trùng ghế (double-booking).
  */
 @Service
 public class AirlineSeatService {
@@ -48,13 +49,26 @@ public class AirlineSeatService {
 
     @Transactional
     public List<AirlineSeatDTO> getSeats(String flightNumber, LocalDate date) {
+        return getSeats(flightNumber, date, true);
+    }
+
+    /** Sơ đồ ghế công khai phục vụ hành khách Online Check-in (ẩn tên và mã đặt chỗ hành khách khác). */
+    @Transactional
+    public List<AirlineSeatDTO> getSeatsPublic(String flightNumber, LocalDate date) {
+        return getSeats(flightNumber, date, false);
+    }
+
+    private List<AirlineSeatDTO> getSeats(String flightNumber, LocalDate date, boolean includePassengerInfo) {
         FlightData flight = catalogService.find(flightNumber.trim().toUpperCase(), date);
-        List<AirlineSeatRecord> seats = ensureSeatsInitialized(flight, date);
-        syncBookedFromCheckIns(flight, date, seats);
+        List<AirlineSeatRecord> seats = ensureSeatsInitialized(flight.flightId(), flight.flightNumber(), date);
+        Map<String, CheckInRecord> activeOccupants = loadActiveOccupants(flight.flightNumber(), date);
+        syncBookedFromOccupants(seats, activeOccupants);
         return seats.stream()
                 .sorted(Comparator.comparingInt(AirlineSeatService::seatRow)
                         .thenComparing(AirlineSeatRecord::getSeatNumber))
-                .map(AirlineSeatDTO::from)
+                .map(s -> includePassengerInfo
+                        ? AirlineSeatDTO.from(s, activeOccupants.get(s.getSeatNumber()))
+                        : AirlineSeatDTO.from(s))
                 .toList();
     }
 
@@ -68,10 +82,19 @@ public class AirlineSeatService {
         String normSeat = seatNumber.trim().toUpperCase();
 
         FlightData flight = catalogService.find(flightNumber.trim().toUpperCase(), date);
-        ensureSeatsInitialized(flight, date);
+        ensureSeatsInitialized(flight.flightId(), flight.flightNumber(), date);
 
         AirlineSeatRecord seat = seatRepository.findByFlightIdAndSeatNumber(flight.flightId(), normSeat)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy ghế " + normSeat + " trên chuyến " + flight.flightId()));
+
+        // Bảo vệ ghế đã có hành khách ACTIVE ngồi (từ airline_checkins): không cho đổi sang AVAILABLE/HELD/BLOCKED
+        Map<String, CheckInRecord> occupants = loadActiveOccupants(flight.flightNumber(), date);
+        CheckInRecord occupant = occupants.get(normSeat);
+        if (occupant != null && !"BOOKED".equals(nextStatus)) {
+            throw new BadRequestException("Ghế " + normSeat + " đang thuộc về hành khách "
+                    + occupant.getPassengerName() + " (mã đặt chỗ " + occupant.getBookingCode()
+                    + "). Không thể mở bán hoặc khóa đè ghế có khách — hãy đổi ghế cho khách tại quầy Check-in trước.");
+        }
 
         String oldStatus = seat.getStatus();
         seat.setStatus(nextStatus);
@@ -84,7 +107,7 @@ public class AirlineSeatService {
         String warning = eventPublisher.publishSeatStatusUpdated(saved);
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("seat", AirlineSeatDTO.from(saved));
+        result.put("seat", AirlineSeatDTO.from(saved, occupant));
         if (warning != null) {
             result.put("warning", warning);
         }
@@ -99,8 +122,9 @@ public class AirlineSeatService {
     public String assignSeatForCheckIn(String flightNumber, LocalDate date,
                                        String requestedSeatNumber, String fareClass, String actor) {
         FlightData flight = catalogService.find(flightNumber.trim().toUpperCase(), date);
-        List<AirlineSeatRecord> seats = ensureSeatsInitialized(flight, date);
-        syncBookedFromCheckIns(flight, date, seats);
+        List<AirlineSeatRecord> seats = ensureSeatsInitialized(flight.flightId(), flight.flightNumber(), date);
+        Map<String, CheckInRecord> occupants = loadActiveOccupants(flight.flightNumber(), date);
+        syncBookedFromOccupants(seats, occupants);
 
         String requiredCabin = "business".equalsIgnoreCase(fareClass) ? "BUSINESS" : "ECONOMY";
         AirlineSeatRecord chosen;
@@ -115,12 +139,14 @@ public class AirlineSeatService {
                 throw new BadRequestException("Ghế " + norm + " không thuộc hạng "
                         + ("BUSINESS".equals(requiredCabin) ? "Thương gia" : "Phổ thông") + " của vé!");
             }
-            if (!"AVAILABLE".equals(chosen.getStatus())) {
+            if (!"AVAILABLE".equals(chosen.getStatus()) || occupants.containsKey(norm)) {
                 throw new BadRequestException("Ghế " + norm + " không còn trống, vui lòng chọn ghế khác!");
             }
         } else {
             chosen = seats.stream()
-                    .filter(s -> requiredCabin.equals(s.getSeatClass()) && "AVAILABLE".equals(s.getStatus()))
+                    .filter(s -> requiredCabin.equals(s.getSeatClass())
+                            && "AVAILABLE".equals(s.getStatus())
+                            && !occupants.containsKey(s.getSeatNumber()))
                     .sorted(Comparator.comparingInt(AirlineSeatService::seatRow)
                             .thenComparing(AirlineSeatRecord::getSeatNumber))
                     .findFirst()
@@ -132,6 +158,65 @@ public class AirlineSeatService {
         AirlineSeatRecord saved = seatRepository.save(chosen);
         eventPublisher.publishSeatStatusUpdated(saved);
         return saved.getSeatNumber();
+    }
+
+    /**
+     * Đổi ghế tại quầy Check-in: nhả ghế cũ về AVAILABLE và chốt ghế mới thành BOOKED,
+     * phát cả 2 sự kiện seat.status.updated sang Sàn qua RabbitMQ.
+     */
+    @Transactional
+    public String reassignSeatAtCounter(String flightNumber, LocalDate date,
+                                        String oldSeatNumber, String newSeatNumber,
+                                        String fareClass, String actor) {
+        if (newSeatNumber == null || newSeatNumber.isBlank()) {
+            throw new BadRequestException("Vui lòng chọn số ghế mới");
+        }
+        String normNew = newSeatNumber.trim().toUpperCase();
+        String normOld = (oldSeatNumber == null || oldSeatNumber.isBlank()) ? null : oldSeatNumber.trim().toUpperCase();
+        if (normNew.equals(normOld)) {
+            return normNew;
+        }
+
+        FlightData flight = catalogService.find(flightNumber.trim().toUpperCase(), date);
+        List<AirlineSeatRecord> seats = ensureSeatsInitialized(flight.flightId(), flight.flightNumber(), date);
+        Map<String, CheckInRecord> occupants = loadActiveOccupants(flight.flightNumber(), date);
+        syncBookedFromOccupants(seats, occupants);
+
+        AirlineSeatRecord target = seats.stream()
+                .filter(s -> normNew.equals(s.getSeatNumber()))
+                .findFirst()
+                .orElseThrow(() -> new BadRequestException("Ghế " + normNew + " không tồn tại trên chuyến " + flight.flightNumber()));
+
+        String requiredCabin = "business".equalsIgnoreCase(fareClass) ? "BUSINESS" : "ECONOMY";
+        if (fareClass != null && !fareClass.isBlank() && !requiredCabin.equals(target.getSeatClass())) {
+            throw new BadRequestException("Ghế " + normNew + " không thuộc hạng "
+                    + ("BUSINESS".equals(requiredCabin) ? "Thương gia" : "Phổ thông") + " của vé");
+        }
+        if (!"AVAILABLE".equals(target.getStatus()) || occupants.containsKey(normNew)) {
+            throw new BadRequestException("Ghế " + normNew + " đang ở trạng thái " + target.getStatus()
+                    + ", không thể chuyển sang ghế này");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        target.setStatus("BOOKED");
+        target.setUpdatedAt(now);
+        AirlineSeatRecord savedNew = seatRepository.save(target);
+        eventPublisher.publishSeatStatusUpdated(savedNew);
+
+        if (normOld != null) {
+            seats.stream()
+                    .filter(s -> normOld.equals(s.getSeatNumber()))
+                    .findFirst()
+                    .ifPresent(oldRec -> {
+                        if ("BOOKED".equals(oldRec.getStatus())) {
+                            oldRec.setStatus("AVAILABLE");
+                            oldRec.setUpdatedAt(now);
+                            AirlineSeatRecord savedOld = seatRepository.save(oldRec);
+                            eventPublisher.publishSeatStatusUpdated(savedOld);
+                        }
+                    });
+        }
+        return normNew;
     }
 
     /** Đồng bộ trạng thái ghế trong airline_seats khi nhận sự kiện vé thanh toán/hủy từ booking-service. */
@@ -167,10 +252,14 @@ public class AirlineSeatService {
             return;
         }
         LocalDate flightDate = LocalDateTime.parse(depTimeStr).toLocalDate();
+        String normNum = flightNumber.toUpperCase();
         String flightId = str(event.get("flightId"));
         if (flightId == null) {
-            flightId = flightNumber.toUpperCase() + "-" + flightDate;
+            flightId = normNum + "-" + flightDate;
         }
+        // Khởi tạo đủ 60 ghế trước khi đánh dấu BOOKED (tránh mất trạng thái khi chuyến chưa từng mở sơ đồ ghế)
+        ensureSeatsInitialized(flightId, normNum, flightDate);
+
         for (Object item : passengerList) {
             if (!(item instanceof Map<?, ?> rawMap)) continue;
             Map<String, Object> p = (Map<String, Object>) rawMap;
@@ -186,8 +275,8 @@ public class AirlineSeatService {
         log.debug("Đã đồng bộ ghế sang airline_seats cho sự kiện {} ({})", action, flightId);
     }
 
-    private List<AirlineSeatRecord> ensureSeatsInitialized(FlightData flight, LocalDate date) {
-        List<AirlineSeatRecord> existing = seatRepository.findByFlightId(flight.flightId());
+    private List<AirlineSeatRecord> ensureSeatsInitialized(String flightId, String flightNumber, LocalDate date) {
+        List<AirlineSeatRecord> existing = seatRepository.findByFlightId(flightId);
         if (existing.size() >= 60) {
             return existing;
         }
@@ -200,7 +289,7 @@ public class AirlineSeatService {
                 String num = row + col;
                 if (present.contains(num)) continue;
                 toCreate.add(new AirlineSeatRecord(
-                        flight.flightId(), flight.flightNumber(), date, num, seatClass, "AVAILABLE"));
+                        flightId, flightNumber, date, num, seatClass, "AVAILABLE"));
             }
         }
         if (!toCreate.isEmpty()) {
@@ -212,20 +301,23 @@ public class AirlineSeatService {
         return existing;
     }
 
-    private void syncBookedFromCheckIns(FlightData flight, LocalDate date, List<AirlineSeatRecord> seats) {
+    private Map<String, CheckInRecord> loadActiveOccupants(String flightNumber, LocalDate date) {
         List<CheckInRecord> tickets = checkInRepository.findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(
-                flight.flightNumber(), date);
-        if (tickets.isEmpty()) return;
-        Set<String> activeBookedSeats = new HashSet<>();
+                flightNumber, date);
+        Map<String, CheckInRecord> map = new HashMap<>();
         for (CheckInRecord t : tickets) {
-            if ("ACTIVE".equalsIgnoreCase(t.getTicketStatus()) && t.getSeatNumber() != null) {
-                activeBookedSeats.add(t.getSeatNumber().toUpperCase());
+            if ("ACTIVE".equalsIgnoreCase(t.getTicketStatus()) && t.getSeatNumber() != null && !t.getSeatNumber().isBlank()) {
+                map.putIfAbsent(t.getSeatNumber().toUpperCase(), t);
             }
         }
-        if (activeBookedSeats.isEmpty()) return;
+        return map;
+    }
+
+    private void syncBookedFromOccupants(List<AirlineSeatRecord> seats, Map<String, CheckInRecord> occupants) {
+        if (occupants.isEmpty()) return;
         List<AirlineSeatRecord> dirty = new ArrayList<>();
         for (AirlineSeatRecord s : seats) {
-            if (activeBookedSeats.contains(s.getSeatNumber()) && "AVAILABLE".equals(s.getStatus())) {
+            if (occupants.containsKey(s.getSeatNumber()) && "AVAILABLE".equals(s.getStatus())) {
                 s.setStatus("BOOKED");
                 s.setUpdatedAt(LocalDateTime.now());
                 dirty.add(s);

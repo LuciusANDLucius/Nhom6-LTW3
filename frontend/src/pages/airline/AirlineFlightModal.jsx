@@ -1,25 +1,28 @@
 import React, { useState } from 'react';
+import { IconClose, IconPlane } from '../../components/adminIcons';
 
 const INPUT = 'adm-input w-full';
-const AIRCRAFT_LIST = [
-  'VN-A601',
-  'VN-A602',
-  'VN-A603',
-  'VN-A604',
-  'VN-A605',
-  'VN-A606',
+const FALLBACK_AIRCRAFT = [
+  { aircraftCode: 'VN-A601', aircraftType: 'Airbus A321neo', status: 'ACTIVE' },
+  { aircraftCode: 'VN-A602', aircraftType: 'Airbus A321neo', status: 'ACTIVE' },
+  { aircraftCode: 'VN-A603', aircraftType: 'Airbus A320neo', status: 'ACTIVE' },
+  { aircraftCode: 'VN-A604', aircraftType: 'Airbus A320neo', status: 'ACTIVE' },
+  { aircraftCode: 'VN-A605', aircraftType: 'Airbus A320', status: 'ACTIVE' },
+  { aircraftCode: 'VN-A606', aircraftType: 'Boeing 787-9', status: 'ACTIVE' },
 ];
 
-// Form tạo chuyến mới hoặc sửa giờ/máy bay/giá gốc hãng (giá bán lẻ + phí + thuế do sàn quyết định)
-export default function AirlineFlightModal({ flight, airports, saving, onSave, onClose }) {
+// Form tạo chuyến mới (hỗ trợ DRAFT hoặc PUBLISHED) hoặc sửa giờ/máy bay/giá gốc hãng
+export default function AirlineFlightModal({ flight, airports, fleet = [], saving, onSave, onClose }) {
   const editing = Boolean(flight);
+  const aircraftOptions = fleet.length > 0 ? fleet : FALLBACK_AIRCRAFT;
+
   const [form, setForm] = useState(() =>
     editing
       ? {
           departureTime: (flight.departureTime || '').slice(0, 16),
           arrivalTime: (flight.arrivalTime || '').slice(0, 16),
           baseFare: flight.baseFare,
-          aircraftCode: flight.aircraftCode || 'VN-A601',
+          aircraftCode: flight.aircraftCode || aircraftOptions[0]?.aircraftCode || 'VN-A601',
           gate: flight.gate || 'G01',
         }
       : {
@@ -30,8 +33,9 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
           departureTime: '',
           arrivalTime: '',
           baseFare: '',
-          aircraftCode: 'VN-A606',
+          aircraftCode: aircraftOptions.find((a) => !a.status || a.status === 'ACTIVE')?.aircraftCode || 'VN-A606',
           gate: 'G01',
+          publishStatus: 'PUBLISHED',
         }
   );
 
@@ -51,6 +55,7 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
       payload.airline = form.airline.trim();
       payload.from = form.from;
       payload.to = form.to;
+      payload.publishStatus = form.publishStatus;
     }
     onSave(payload);
   };
@@ -58,11 +63,21 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
       <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-        <h3 className="mb-1 text-lg font-extrabold text-slate-900">
-          {editing ? `Sửa chuyến ${flight.flightNumber}` : 'Tạo chuyến bay mới'}
-        </h3>
+        <div className="mb-1 flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-vj-red">
+              <IconPlane className="h-4 w-4" />
+            </span>
+            <h3 className="text-lg font-extrabold text-slate-900">
+              {editing ? `Sửa chuyến ${flight.flightNumber}` : 'Tạo chuyến bay mới'}
+            </h3>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+            <IconClose className="h-4 w-4" />
+          </button>
+        </div>
         <p className="mb-4 text-xs text-slate-500">
-          Hãng quản lý lịch bay, tàu bay và giá gốc. Sàn bán vé sẽ nhận sự kiện qua RabbitMQ và tự áp giá bán + phí + thuế.
+          Hệ thống tự kiểm tra quay đầu tàu bay tối thiểu 35 phút và trạng thái AOG/bảo dưỡng trước khi lưu.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -81,7 +96,7 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
                   />
                 </div>
                 <div>
-                  <label className="adm-label">Hãng</label>
+                  <label className="adm-label">Hãng khai thác</label>
                   <input type="text" value={form.airline} onChange={set('airline')} className={INPUT} />
                 </div>
               </div>
@@ -114,11 +129,17 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
             <div>
               <label className="adm-label">Tàu bay khai thác</label>
               <select value={form.aircraftCode} onChange={set('aircraftCode')} className={INPUT}>
-                {AIRCRAFT_LIST.map((code) => (
-                  <option key={code} value={code}>
-                    {code}
-                  </option>
-                ))}
+                {aircraftOptions.map((ac) => {
+                  const code = ac.aircraftCode || ac.code;
+                  const type = ac.aircraftType || '';
+                  const st = ac.status && ac.status !== 'ACTIVE' ? ` [${ac.status}]` : '';
+                  return (
+                    <option key={code} value={code}>
+                      {code} · {type}
+                      {st}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div>
@@ -156,18 +177,29 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
             </div>
           </div>
 
-          <div>
-            <label className="adm-label">Giá gốc hãng cung cấp cho sàn (VND)</label>
-            <input
-              type="number"
-              required
-              min="1000"
-              step="1000"
-              value={form.baseFare}
-              onChange={set('baseFare')}
-              placeholder="1290000"
-              className={INPUT}
-            />
+          <div className={editing ? '' : 'grid grid-cols-2 gap-4'}>
+            <div>
+              <label className="adm-label">Giá gốc hãng (VND)</label>
+              <input
+                type="number"
+                required
+                min="1000"
+                step="1000"
+                value={form.baseFare}
+                onChange={set('baseFare')}
+                placeholder="1290000"
+                className={INPUT}
+              />
+            </div>
+            {!editing && (
+              <div>
+                <label className="adm-label">Trạng thái phát hành</label>
+                <select value={form.publishStatus} onChange={set('publishStatus')} className={INPUT}>
+                  <option value="PUBLISHED">PUBLISHED · Mở bán ngay lên Sàn</option>
+                  <option value="DRAFT">DRAFT · Lưu nháp nội bộ</option>
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
@@ -179,7 +211,7 @@ export default function AirlineFlightModal({ flight, airports, saving, onSave, o
               disabled={saving}
               className="rounded-lg bg-vj-red px-4 py-2 text-sm font-semibold text-white hover:bg-vj-redDark disabled:opacity-60"
             >
-              {saving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Tạo chuyến'}
+              {saving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Tạo chuyến bay'}
             </button>
           </div>
         </form>

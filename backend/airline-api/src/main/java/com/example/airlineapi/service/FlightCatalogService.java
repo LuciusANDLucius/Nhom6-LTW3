@@ -4,15 +4,20 @@ import com.example.airlineapi.dto.AircraftMonthlyScheduleResponse;
 import com.example.airlineapi.dto.AircraftMonthlyScheduleResponse.DailySchedule;
 import com.example.airlineapi.dto.AircraftScheduleResponse;
 import com.example.airlineapi.dto.AircraftSummary;
+import com.example.airlineapi.dto.BatchCreateFlightRequest;
+import com.example.airlineapi.dto.BatchCreateFlightResponse.BatchConflict;
 import com.example.airlineapi.dto.CreateFlightRequest;
 import com.example.airlineapi.dto.FlightData;
 import com.example.airlineapi.dto.OperationUpdateRequest;
 import com.example.airlineapi.dto.StatusRequest;
+import com.example.airlineapi.dto.SwapAircraftRequest;
 import com.example.airlineapi.dto.UpdateFlightRequest;
 import com.example.airlineapi.exception.BadRequestException;
 import com.example.airlineapi.exception.NotFoundException;
+import com.example.airlineapi.model.AircraftRecord;
 import com.example.airlineapi.model.FlightRecord;
 import com.example.airlineapi.model.OperationPhase;
+import com.example.airlineapi.repository.AircraftRepository;
 import com.example.airlineapi.repository.FlightRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +25,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,25 +40,47 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Danh mục chuyến bay, đội tàu bay và tiến trình khai thác của hãng (lưu trong airline_db).
+ * Danh mục chuyến bay, đội tàu bay và điều hành khai thác (OCC) của hãng (lưu trong airline_db).
+ * - Ràng buộc quay đầu tàu bay tối thiểu 35 phút (Turnaround) & kiểm tra trạng thái AOG/bảo dưỡng.
+ * - Phát hiện và hỗ trợ dời dây chuyền (Rotational Delay) khi chặng trước bị hoãn.
+ * - State machine tiến trình khai thác bay + tự ghi nhận ATD/ATA.
+ * - Vòng đời DRAFT -> PUBLISHED, tạo lịch hàng loạt (Batch), đổi tàu bay (Aircraft Swap).
  */
 @Service
 public class FlightCatalogService {
     private static final Set<String> STATUSES = Set.of("SCHEDULED", "DELAYED", "CANCELLED");
+    private static final Set<String> PUBLISH_STATUSES = Set.of(FlightRecord.PUBLISH_DRAFT, FlightRecord.PUBLISH_PUBLISHED);
+    private static final Set<String> DELAY_CODES = Set.of("WEATHER", "TECHNICAL", "ATC", "ROTATIONAL", "OPERATIONAL");
+    private static final long MIN_TURNAROUND_MINUTES = 35;
+    private static final int MAX_BATCH_DAYS = 60;
+    private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
+
+    public record StatusChangeResult(FlightData flight, List<FlightData> affectedLegs, boolean cascaded) {}
+    public record SwapAircraftResult(FlightData flight, String oldAircraftCode) {}
+    public record BatchCreateResult(int totalRequested, String publishStatus,
+                                    List<FlightData> flights, List<BatchConflict> conflicts) {}
 
     private final FlightRepository repository;
+    private final AircraftRepository aircraftRepository;
+    private final AircraftFleetService fleetService;
     private final FlightGenerator generator;
 
-    public FlightCatalogService(FlightRepository repository, FlightGenerator generator) {
+    public FlightCatalogService(FlightRepository repository,
+                                AircraftRepository aircraftRepository,
+                                AircraftFleetService fleetService,
+                                FlightGenerator generator) {
         this.repository = repository;
+        this.aircraftRepository = aircraftRepository;
+        this.fleetService = fleetService;
         this.generator = generator;
     }
 
-    /** Chuyến bay theo khoảng ngày bay gốc, lọc tùy chọn theo tuyến và mã máy bay; sắp theo giờ đi. */
+    /** Chuyến bay công khai (chỉ PUBLISHED) theo khoảng ngày bay gốc, lọc theo tuyến và mã máy bay; sắp theo giờ đi. */
     @Transactional(readOnly = true)
     public List<FlightData> search(String from, String to, LocalDate dateFrom, LocalDate dateTo, String aircraftCode) {
         String normAircraft = normalizeOptionalCode(aircraftCode);
         return repository.findByFlightDateBetweenOrderByDepartureTime(dateFrom, dateTo).stream()
+                .filter(f -> !f.isDraft())
                 .filter(f -> from == null || f.getDepartureAirport().equals(from))
                 .filter(f -> to == null || f.getArrivalAirport().equals(to))
                 .filter(f -> normAircraft == null || normAircraft.equalsIgnoreCase(f.getAircraftCode()))
@@ -56,13 +88,14 @@ public class FlightCatalogService {
                 .toList();
     }
 
-    /** Danh sách chuyến dành cho admin: lọc theo ngày (mặc định hôm nay), trạng thái, tuyến, máy bay, tiến trình. */
+    /** Danh sách chuyến dành cho admin (gồm cả DRAFT & PUBLISHED): lọc theo ngày, trạng thái, tuyến, máy bay, tiến trình, trạng thái phát hành. */
     @Transactional(readOnly = true)
     public List<FlightData> listForAdmin(LocalDate date, String status, String from, String to,
-                                         String aircraftCode, String operationPhase) {
+                                         String aircraftCode, String operationPhase, String publishStatus) {
         LocalDate targetDate = date != null ? date : LocalDate.now();
         String normFrom = normalizeAirport(from, true);
         String normTo = normalizeAirport(to, true);
+        String normAircraft = normalizeOptionalCode(aircraftCode);
         String normStatus = (status == null || status.isBlank()) ? null : status.trim().toUpperCase();
         if (normStatus != null && !STATUSES.contains(normStatus)) {
             throw new BadRequestException("Trạng thái phải là SCHEDULED, DELAYED hoặc CANCELLED");
@@ -70,8 +103,16 @@ public class FlightCatalogService {
         String normPhase = (operationPhase == null || operationPhase.isBlank())
                 ? null
                 : OperationPhase.parse(operationPhase).name();
+        String normPublish = (publishStatus == null || publishStatus.isBlank() || "ALL".equalsIgnoreCase(publishStatus))
+                ? null
+                : normalizePublishStatus(publishStatus, null);
 
-        return search(normFrom, normTo, targetDate, targetDate, aircraftCode).stream()
+        return repository.findByFlightDateOrderByDepartureTimeAsc(targetDate).stream()
+                .filter(f -> normFrom == null || f.getDepartureAirport().equals(normFrom))
+                .filter(f -> normTo == null || f.getArrivalAirport().equals(normTo))
+                .filter(f -> normAircraft == null || normAircraft.equalsIgnoreCase(f.getAircraftCode()))
+                .filter(f -> normPublish == null || normPublish.equalsIgnoreCase(f.getPublishStatus()))
+                .map(FlightRecord::toData)
                 .filter(f -> normStatus == null || normStatus.equals(f.status()))
                 .filter(f -> normPhase == null || normPhase.equals(f.operationPhase()))
                 .toList();
@@ -82,32 +123,39 @@ public class FlightCatalogService {
         return findRecord(flightNumber, date).toData();
     }
 
-    /** Tổng quan đội tàu bay của hãng trong một ngày (mặc định hôm nay). */
+    /** Tổng quan đội tàu bay của hãng trong một ngày (đọc từ bảng aircraft, fallback về danh sách mẫu nếu trống). */
     @Transactional(readOnly = true)
     public List<AircraftSummary> listAircraft(LocalDate date) {
         LocalDate targetDate = date != null ? date : LocalDate.now();
         List<FlightData> allOnDate = repository.findByFlightDateOrderByDepartureTimeAsc(targetDate).stream()
+                .filter(f -> !f.isDraft())
                 .map(FlightRecord::toData)
                 .toList();
 
-        return generator.fleet().stream().map(spec -> {
-            List<FlightData> legs = allOnDate.stream()
-                    .filter(f -> spec.code().equalsIgnoreCase(f.aircraftCode()))
-                    .sorted(Comparator.comparing(f -> f.legSequence() == null ? 999 : f.legSequence()))
-                    .toList();
-            int delayed = (int) legs.stream().filter(FlightData::delayed).count();
-            FlightData active = pickActiveLeg(legs);
-            return new AircraftSummary(
-                    spec.code(),
-                    spec.type(),
-                    spec.homeBase(),
-                    legs.size(),
-                    delayed,
-                    active != null ? active.flightNumber() : null,
-                    active != null ? active.from() + " -> " + active.to() : null,
-                    active != null ? active.operationPhase() : OperationPhase.SCHEDULED.name(),
-                    active != null ? active.operationPhaseLabel() : OperationPhase.SCHEDULED.label());
-        }).toList();
+        List<AircraftRecord> dbFleet = aircraftRepository.findAllByOrderByCodeAsc();
+        if (!dbFleet.isEmpty()) {
+            return dbFleet.stream().map(ac -> buildAircraftSummary(
+                    ac.getCode(), ac.getAircraftType(), ac.getHomeBase(), ac.getStatus(), allOnDate)).toList();
+        }
+        return generator.fleet().stream().map(spec -> buildAircraftSummary(
+                spec.code(), spec.type(), spec.homeBase(), AircraftRecord.STATUS_ACTIVE, allOnDate)).toList();
+    }
+
+    private AircraftSummary buildAircraftSummary(String code, String type, String homeBase,
+                                                 String status, List<FlightData> allOnDate) {
+        List<FlightData> legs = allOnDate.stream()
+                .filter(f -> code.equalsIgnoreCase(f.aircraftCode()))
+                .sorted(Comparator.comparing(f -> f.legSequence() == null ? 999 : f.legSequence()))
+                .toList();
+        int delayed = (int) legs.stream().filter(FlightData::delayed).count();
+        FlightData active = pickActiveLeg(legs);
+        return new AircraftSummary(
+                code, type, homeBase, status,
+                legs.size(), delayed,
+                active != null ? active.flightNumber() : null,
+                active != null ? active.from() + " -> " + active.to() : null,
+                active != null ? active.operationPhase() : OperationPhase.SCHEDULED.name(),
+                active != null ? active.operationPhaseLabel() : OperationPhase.SCHEDULED.label());
     }
 
     /** Lịch chặng hằng ngày của 1 máy bay cụ thể (có delay không, tiến trình đang khai thác thế nào). */
@@ -124,13 +172,15 @@ public class FlightCatalogService {
                 .map(FlightRecord::toData)
                 .toList();
 
+        AircraftRecord dbAircraft = aircraftRepository.findByCode(code).orElse(null);
         FlightGenerator.AircraftSpec spec = generator.findAircraft(code);
-        if (spec == null && legs.isEmpty()) {
+        if (dbAircraft == null && spec == null && legs.isEmpty()) {
             throw new NotFoundException("Không tìm thấy máy bay " + code);
         }
 
-        String aircraftType = spec != null ? spec.type()
-                : legs.stream().map(FlightData::aircraftType).filter(t -> t != null && !t.isBlank()).findFirst().orElse("Unknown");
+        String aircraftType = dbAircraft != null ? dbAircraft.getAircraftType()
+                : (spec != null ? spec.type()
+                : legs.stream().map(FlightData::aircraftType).filter(t -> t != null && !t.isBlank()).findFirst().orElse("Unknown"));
         int delayed = (int) legs.stream().filter(FlightData::delayed).count();
         int cancelled = (int) legs.stream().filter(f -> "CANCELLED".equals(f.status())).count();
         FlightData active = pickActiveLeg(legs);
@@ -161,15 +211,17 @@ public class FlightCatalogService {
 
         List<FlightRecord> records = repository
                 .findByAircraftCodeAndFlightDateBetweenOrderByFlightDateAscLegSequenceAscDepartureTimeAsc(code, start, end);
+        AircraftRecord dbAircraft = aircraftRepository.findByCode(code).orElse(null);
         FlightGenerator.AircraftSpec spec = generator.findAircraft(code);
-        if (spec == null && records.isEmpty()) {
+        if (dbAircraft == null && spec == null && records.isEmpty()) {
             throw new NotFoundException("Không tìm thấy máy bay " + code);
         }
 
-        String aircraftType = spec != null ? spec.type()
+        String aircraftType = dbAircraft != null ? dbAircraft.getAircraftType()
+                : (spec != null ? spec.type()
                 : records.stream().map(FlightRecord::getAircraftType)
-                        .filter(t -> t != null && !t.isBlank()).findFirst().orElse("Unknown");
-        String homeBase = spec != null ? spec.homeBase() : "";
+                        .filter(t -> t != null && !t.isBlank()).findFirst().orElse("Unknown"));
+        String homeBase = dbAircraft != null ? dbAircraft.getHomeBase() : (spec != null ? spec.homeBase() : "");
 
         Map<LocalDate, List<FlightData>> byDate = new LinkedHashMap<>();
         for (FlightRecord r : records) {
@@ -215,7 +267,6 @@ public class FlightCatalogService {
 
     private FlightData pickActiveLeg(List<FlightData> legs) {
         if (legs.isEmpty()) return null;
-        // Ưu tiên chặng đang khai thác tích cực (nạp nhiên liệu, lên máy bay, chuẩn bị cất cánh, khởi hành, đang bay)
         for (FlightData leg : legs) {
             String p = leg.operationPhase();
             if ("REFUELING".equals(p) || "BOARDING".equals(p) || "PREPARING_TAKEOFF".equals(p)
@@ -223,7 +274,6 @@ public class FlightCatalogService {
                 return leg;
             }
         }
-        // Nếu chưa có chặng nào đang diễn ra, chọn chặng kế tiếp còn lịch
         for (FlightData leg : legs) {
             if ("SCHEDULED".equals(leg.operationPhase())) {
                 return leg;
@@ -232,7 +282,7 @@ public class FlightCatalogService {
         return legs.get(legs.size() - 1);
     }
 
-    /** Admin / Điều hành tạo chuyến bay mới. */
+    /** Admin / Điều hành tạo chuyến bay mới (hỗ trợ DRAFT hoặc PUBLISHED, kiểm tra quay đầu 35p & bảo dưỡng). */
     @Transactional
     public FlightData createFlight(CreateFlightRequest req) {
         if (req == null) {
@@ -272,14 +322,14 @@ public class FlightCatalogService {
         if (aircraftCode == null) {
             aircraftCode = "VN-A606";
         }
-        FlightGenerator.AircraftSpec spec = generator.findAircraft(aircraftCode);
-        String aircraftType = (req.getAircraftType() != null && !req.getAircraftType().isBlank())
-                ? req.getAircraftType().trim()
-                : (spec != null ? spec.type() : "Airbus A321neo");
+        String aircraftType = resolveAircraftType(aircraftCode, req.getAircraftType());
         String gate = normalizeOptionalCode(req.getGate());
         if (gate == null) {
             gate = "G01";
         }
+        String publishStatus = normalizePublishStatus(req.getPublishStatus(), FlightRecord.PUBLISH_PUBLISHED);
+
+        validateAircraftSchedule(aircraftCode, flightDate, req.getDepartureTime(), req.getArrivalTime(), null);
 
         FlightData data = new FlightData(
                 flightId, number, airline, from, to,
@@ -289,11 +339,152 @@ public class FlightCatalogService {
                 req.getLegSequence() != null ? req.getLegSequence() : 1,
                 gate, false, 0,
                 OperationPhase.SCHEDULED.name(), OperationPhase.SCHEDULED.label(),
-                null, LocalDateTime.now());
+                null, LocalDateTime.now(),
+                publishStatus, null, null, null, false,
+                OperationPhase.SCHEDULED.nextAllowedPhases().stream().map(Enum::name).toList());
         return repository.save(FlightRecord.from(data, flightDate, "ADMIN")).toData();
     }
 
-    /** Admin / Điều hành sửa giờ bay, giá cơ bản và thông tin máy bay/cổng. */
+    /** Tạo lịch bay định kỳ hàng loạt theo khoảng ngày và thứ trong tuần (bỏ qua ngày xung đột và báo chi tiết). */
+    @Transactional
+    public BatchCreateResult batchCreateFlights(BatchCreateFlightRequest req) {
+        if (req == null) {
+            throw new BadRequestException("Thiếu dữ liệu tạo lịch hàng loạt");
+        }
+        String number = req.getFlightNumber() == null ? "" : req.getFlightNumber().trim().toUpperCase();
+        if (!number.matches("[A-Z0-9]{2,10}")) {
+            throw new BadRequestException("Số hiệu chuyến bay không hợp lệ (2-10 ký tự chữ/số)");
+        }
+        String from = normalizeAirport(req.getFrom(), false);
+        String to = normalizeAirport(req.getTo(), false);
+        if (from.equals(to)) {
+            throw new BadRequestException("Sân bay đi và sân bay đến phải khác nhau");
+        }
+        if (req.getDateFrom() == null || req.getDateTo() == null) {
+            throw new BadRequestException("Cần chọn đầy đủ ngày bắt đầu (dateFrom) và ngày kết thúc (dateTo)");
+        }
+        if (req.getDateTo().isBefore(req.getDateFrom())) {
+            throw new BadRequestException("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu");
+        }
+        if (req.getDateFrom().isBefore(LocalDate.now())) {
+            throw new BadRequestException("Ngày bắt đầu không được ở quá khứ");
+        }
+        long spanDays = ChronoUnit.DAYS.between(req.getDateFrom(), req.getDateTo()) + 1;
+        if (spanDays > MAX_BATCH_DAYS) {
+            throw new BadRequestException("Khoảng tạo lịch hàng loạt tối đa " + MAX_BATCH_DAYS + " ngày mỗi lần");
+        }
+        if (req.getDepartureTimeOfDay() == null || req.getDepartureTimeOfDay().isBlank()) {
+            throw new BadRequestException("Cần nhập giờ cất cánh hằng ngày (định dạng HH:mm, VD: 08:30)");
+        }
+        LocalTime depTimeOfDay;
+        try {
+            depTimeOfDay = LocalTime.parse(req.getDepartureTimeOfDay().trim(), HHMM);
+        } catch (DateTimeParseException e) {
+            throw new BadRequestException("Giờ cất cánh không đúng định dạng HH:mm (VD: 08:30)");
+        }
+        if (req.getDurationMinutes() == null || req.getDurationMinutes() < 20 || req.getDurationMinutes() > 900) {
+            throw new BadRequestException("Thời lượng bay phải từ 20 đến 900 phút");
+        }
+        if (req.getBaseFare() == null || req.getBaseFare() <= 0) {
+            throw new BadRequestException("Giá cơ bản phải lớn hơn 0");
+        }
+
+        Set<Integer> allowedDays = new HashSet<>();
+        if (req.getDaysOfWeek() == null || req.getDaysOfWeek().isEmpty()) {
+            for (int d = 1; d <= 7; d++) allowedDays.add(d);
+        } else {
+            for (Integer d : req.getDaysOfWeek()) {
+                if (d == null || d < 1 || d > 7) {
+                    throw new BadRequestException("daysOfWeek chỉ chấp nhận giá trị từ 1 (Thứ 2) đến 7 (Chủ nhật)");
+                }
+                allowedDays.add(d);
+            }
+        }
+
+        String airline = (req.getAirline() == null || req.getAirline().isBlank())
+                ? FlightGenerator.AIRLINE
+                : req.getAirline().trim();
+        String aircraftCode = normalizeOptionalCode(req.getAircraftCode());
+        if (aircraftCode == null) {
+            aircraftCode = "VN-A606";
+        }
+        String aircraftType = resolveAircraftType(aircraftCode, req.getAircraftType());
+        String gate = normalizeOptionalCode(req.getGate());
+        if (gate == null) {
+            gate = "G01";
+        }
+        String publishStatus = normalizePublishStatus(req.getPublishStatus(), FlightRecord.PUBLISH_DRAFT);
+
+        List<FlightData> created = new ArrayList<>();
+        List<BatchConflict> conflicts = new ArrayList<>();
+        int totalRequested = 0;
+
+        for (LocalDate d = req.getDateFrom(); !d.isAfter(req.getDateTo()); d = d.plusDays(1)) {
+            if (!allowedDays.contains(d.getDayOfWeek().getValue())) {
+                continue;
+            }
+            totalRequested++;
+            String flightId = number + "-" + d;
+            if (repository.existsByFlightId(flightId)) {
+                conflicts.add(new BatchConflict(d, "Chuyến " + number + " ngày " + d + " đã tồn tại"));
+                continue;
+            }
+            LocalDateTime dep = d.atTime(depTimeOfDay);
+            LocalDateTime arr = dep.plusMinutes(req.getDurationMinutes());
+            try {
+                validateAircraftSchedule(aircraftCode, d, dep, arr, null);
+            } catch (BadRequestException ex) {
+                conflicts.add(new BatchConflict(d, ex.getMessage()));
+                continue;
+            }
+
+            FlightData data = new FlightData(
+                    flightId, number, airline, from, to, dep, arr,
+                    req.getBaseFare(), "SCHEDULED", null,
+                    aircraftCode, aircraftType,
+                    req.getLegSequence() != null ? req.getLegSequence() : 1,
+                    gate, false, 0,
+                    OperationPhase.SCHEDULED.name(), OperationPhase.SCHEDULED.label(),
+                    null, LocalDateTime.now(),
+                    publishStatus, null, null, null, false,
+                    OperationPhase.SCHEDULED.nextAllowedPhases().stream().map(Enum::name).toList());
+            created.add(repository.save(FlightRecord.from(data, d, "ADMIN")).toData());
+        }
+
+        if (totalRequested == 0) {
+            throw new BadRequestException("Không có ngày nào trong khoảng thời gian đã chọn khớp với thứ trong tuần");
+        }
+        return new BatchCreateResult(totalRequested, publishStatus, created, conflicts);
+    }
+
+    /** Phát hành chuyến nháp (DRAFT -> PUBLISHED) để bắt đầu mở bán lên Sàn. */
+    @Transactional
+    public FlightData publishFlight(String flightNumber, LocalDate date) {
+        FlightRecord current = findRecord(flightNumber, date);
+        if (!current.isDraft()) {
+            throw new BadRequestException("Chuyến " + current.getFlightId() + " đã được phát hành (PUBLISHED) trước đó");
+        }
+        validateAircraftSchedule(current.getAircraftCode(), current.getFlightDate(),
+                current.getDepartureTime(), current.getArrivalTime(), current.getFlightId());
+        current.setPublishStatus(FlightRecord.PUBLISH_PUBLISHED);
+        current.setUpdatedAt(LocalDateTime.now());
+        return repository.save(current).toData();
+    }
+
+    /** Xóa chuyến bay: CHỈ cho phép khi ở trạng thái DRAFT; chuyến PUBLISHED phải dùng Hủy chuyến. */
+    @Transactional
+    public FlightData deleteDraftFlight(String flightNumber, LocalDate date) {
+        FlightRecord current = findRecord(flightNumber, date);
+        if (!current.isDraft()) {
+            throw new BadRequestException("Không thể xóa chuyến bay đã phát hành (PUBLISHED). "
+                    + "Hãy dùng chức năng Hủy chuyến để giữ lịch sử vận hành và báo sang Sàn bán vé.");
+        }
+        FlightData snapshot = current.toData();
+        repository.delete(current);
+        return snapshot;
+    }
+
+    /** Admin / Điều hành sửa giờ bay, giá cơ bản và thông tin máy bay/cổng (có kiểm tra quay đầu 35p & bảo dưỡng). */
     @Transactional
     public FlightData updateFlight(String flightNumber, LocalDate date, UpdateFlightRequest req) {
         if (req == null) {
@@ -302,6 +493,9 @@ public class FlightCatalogService {
         FlightRecord current = findRecord(flightNumber, date);
         if ("CANCELLED".equals(current.getStatus())) {
             throw new BadRequestException("Chuyến đã bị hủy, không thể chỉnh sửa");
+        }
+        if (current.isFlightClosed()) {
+            throw new BadRequestException("Chuyến bay đã chốt sổ (Closed), không thể chỉnh sửa");
         }
         if (current.getDepartureTime().isBefore(LocalDateTime.now())) {
             throw new BadRequestException("Chuyến bay đã khởi hành, không thể chỉnh sửa");
@@ -318,6 +512,18 @@ public class FlightCatalogService {
             throw new BadRequestException("Giá cơ bản phải lớn hơn 0");
         }
 
+        String nextAircraft = (req.getAircraftCode() != null && !req.getAircraftCode().isBlank())
+                ? req.getAircraftCode().trim().toUpperCase()
+                : current.getAircraftCode();
+
+        // Kiểm tra xung đột lịch quay đầu & trạng thái tàu bay nếu giờ bay hoặc tàu bay thay đổi
+        boolean scheduleChanged = !dep.equals(current.getDepartureTime())
+                || !arr.equals(current.getArrivalTime())
+                || (nextAircraft != null && !nextAircraft.equalsIgnoreCase(current.getAircraftCode()));
+        if (scheduleChanged && nextAircraft != null) {
+            validateAircraftSchedule(nextAircraft, current.getFlightDate(), dep, arr, current.getFlightId());
+        }
+
         current.setDepartureTime(dep);
         current.setArrivalTime(arr);
         current.setBaseFare(fare);
@@ -328,11 +534,9 @@ public class FlightCatalogService {
             current.setDelayMinutes((int) Duration.between(current.getOriginalDepartureTime(), dep).toMinutes());
         }
         if (req.getAircraftCode() != null && !req.getAircraftCode().isBlank()) {
-            String code = req.getAircraftCode().trim().toUpperCase();
-            current.setAircraftCode(code);
-            FlightGenerator.AircraftSpec spec = generator.findAircraft(code);
-            if (req.getAircraftType() == null && spec != null) {
-                current.setAircraftType(spec.type());
+            current.setAircraftCode(nextAircraft);
+            if (req.getAircraftType() == null || req.getAircraftType().isBlank()) {
+                current.setAircraftType(resolveAircraftType(nextAircraft, null));
             }
         }
         if (req.getAircraftType() != null && !req.getAircraftType().isBlank()) {
@@ -348,9 +552,51 @@ public class FlightCatalogService {
         return repository.save(current).toData();
     }
 
-    /** Admin / Điều hành đổi trạng thái chuyến (hoãn, hủy, khôi phục đúng giờ). */
+    /** Đổi tàu bay khẩn cấp (Aircraft Swap) khi tàu cũ gặp AOG/bảo dưỡng/trễ quay đầu. */
     @Transactional
-    public FlightData changeStatus(String flightNumber, LocalDate date, StatusRequest request) {
+    public SwapAircraftResult swapAircraft(String flightNumber, LocalDate date, SwapAircraftRequest req) {
+        if (req == null || req.getNewAircraftCode() == null || req.getNewAircraftCode().isBlank()) {
+            throw new BadRequestException("Cần chọn mã tàu bay thay thế (newAircraftCode)");
+        }
+        FlightRecord current = findRecord(flightNumber, date);
+        if ("CANCELLED".equalsIgnoreCase(current.getStatus())) {
+            throw new BadRequestException("Chuyến bay đã bị hủy, không thể đổi tàu bay");
+        }
+        if (current.isFlightClosed()) {
+            throw new BadRequestException("Chuyến bay đã chốt chuyến, không thể đổi tàu bay");
+        }
+        String phase = current.resolveOperationPhase();
+        if ("DEPARTING".equals(phase) || "IN_FLIGHT".equals(phase) || "LANDED".equals(phase)) {
+            throw new BadRequestException("Chuyến bay đang ở tiến trình " + OperationPhase.labelOf(phase)
+                    + ", không thể đổi tàu bay");
+        }
+
+        String newCode = req.getNewAircraftCode().trim().toUpperCase();
+        String oldCode = current.getAircraftCode();
+        if (newCode.equalsIgnoreCase(oldCode)) {
+            throw new BadRequestException("Tàu bay mới trùng với tàu bay đang phân bổ (" + oldCode + ")");
+        }
+
+        validateAircraftSchedule(newCode, current.getFlightDate(),
+                current.getDepartureTime(), current.getArrivalTime(), current.getFlightId());
+
+        current.setAircraftCode(newCode);
+        current.setAircraftType(resolveAircraftType(newCode, null));
+        String swapNote = "Đổi tàu bay " + (oldCode != null ? oldCode : "N/A") + " → " + newCode
+                + (req.getReason() != null && !req.getReason().isBlank() ? " (" + req.getReason().trim() + ")" : "");
+        current.setOperationNote(cut(swapNote, 255));
+        LocalDateTime now = LocalDateTime.now();
+        current.setOperationUpdatedAt(now);
+        current.setUpdatedAt(now);
+        FlightData saved = repository.save(current).toData();
+        return new SwapAircraftResult(saved, oldCode);
+    }
+
+    /**
+     * Admin / Điều hành đổi trạng thái chuyến (hoãn kèm mã nguyên nhân + phát hiện/dời dây chuyền quay đầu, hủy, khôi phục).
+     */
+    @Transactional
+    public StatusChangeResult changeStatus(String flightNumber, LocalDate date, StatusRequest request) {
         if (request == null) {
             throw new BadRequestException("Thiếu dữ liệu trạng thái");
         }
@@ -373,6 +619,7 @@ public class FlightCatalogService {
         Duration duration = Duration.between(current.getDepartureTime(), current.getArrivalTime());
         LocalDateTime dep = current.getOriginalDepartureTime();
         String reason = request.getReason();
+        String delayCode = null;
         int delayMins = 0;
 
         if ("DELAYED".equals(target)) {
@@ -387,12 +634,21 @@ public class FlightCatalogService {
                         : current.getOriginalDepartureTime().plusMinutes(30);
             }
             delayMins = (int) Duration.between(current.getOriginalDepartureTime(), dep).toMinutes();
+            if (request.getDelayCode() != null && !request.getDelayCode().isBlank()) {
+                delayCode = request.getDelayCode().trim().toUpperCase();
+                if (!DELAY_CODES.contains(delayCode)) {
+                    throw new BadRequestException("Mã lý do hoãn phải là: WEATHER, TECHNICAL, ATC, ROTATIONAL hoặc OPERATIONAL");
+                }
+            } else {
+                delayCode = "OPERATIONAL";
+            }
             if (reason == null || reason.isBlank()) {
-                reason = "Hãng thông báo hoãn chuyến";
+                reason = "Hãng thông báo hoãn chuyến (" + delayCode + ")";
             }
         } else if ("CANCELLED".equals(target)) {
             dep = current.getDepartureTime();
             delayMins = current.getDelayMinutes();
+            delayCode = current.getDelayCode();
             if (reason == null || reason.isBlank()) {
                 reason = "Hãng hủy chuyến";
             }
@@ -401,21 +657,66 @@ public class FlightCatalogService {
             current.setOperationUpdatedAt(LocalDateTime.now());
         } else {
             reason = null;   // SCHEDULED: khôi phục đúng giờ gốc
+            delayCode = null;
             delayMins = 0;
         }
 
+        LocalDateTime newArr = dep.plus(duration);
         current.setStatus(target);
         current.setStatusReason(cut(reason, 255));
+        current.setDelayCode(delayCode);
         current.setDepartureTime(dep);
-        current.setArrivalTime(dep.plus(duration));
+        current.setArrivalTime(newArr);
         current.setDelayMinutes(delayMins);
         current.setUpdatedAt(LocalDateTime.now());
-        return repository.save(current).toData();
+        FlightData savedMain = repository.save(current).toData();
+
+        // Phát hiện (và tùy chọn tự động dời) các chặng sau cùng tàu bay bị vi phạm thời gian quay đầu 35 phút
+        List<FlightData> affectedLegs = new ArrayList<>();
+        boolean cascade = Boolean.TRUE.equals(request.getCascadeDelay());
+        if ("DELAYED".equals(target) && current.getAircraftCode() != null) {
+            List<FlightRecord> sameDayLegs = repository
+                    .findByAircraftCodeAndFlightDateOrderByLegSequenceAscDepartureTimeAsc(
+                            current.getAircraftCode(), current.getFlightDate())
+                    .stream()
+                    .filter(f -> !f.getFlightId().equals(current.getFlightId()))
+                    .filter(f -> !"CANCELLED".equalsIgnoreCase(f.getStatus()))
+                    .filter(f -> !f.getOriginalDepartureTime().isBefore(current.getOriginalDepartureTime()))
+                    .sorted(Comparator.comparing(FlightRecord::getDepartureTime))
+                    .toList();
+
+            LocalDateTime prevArrival = newArr;
+            for (FlightRecord leg : sameDayLegs) {
+                LocalDateTime earliestNextDep = prevArrival.plusMinutes(MIN_TURNAROUND_MINUTES);
+                if (leg.getDepartureTime().isBefore(earliestNextDep)) {
+                    Duration legDur = Duration.between(leg.getDepartureTime(), leg.getArrivalTime());
+                    if (cascade) {
+                        leg.setStatus("DELAYED");
+                        leg.setDelayCode("ROTATIONAL");
+                        leg.setStatusReason(cut("Chờ tàu bay " + current.getAircraftCode()
+                                + " từ chặng trước " + current.getFlightNumber() + " quay đầu", 255));
+                        leg.setDepartureTime(earliestNextDep);
+                        leg.setArrivalTime(earliestNextDep.plus(legDur));
+                        leg.setDelayMinutes((int) Math.max(0,
+                                Duration.between(leg.getOriginalDepartureTime(), earliestNextDep).toMinutes()));
+                        leg.setUpdatedAt(LocalDateTime.now());
+                        affectedLegs.add(repository.save(leg).toData());
+                        prevArrival = leg.getArrivalTime();
+                    } else {
+                        affectedLegs.add(leg.toData());
+                        prevArrival = earliestNextDep.plus(legDur);
+                    }
+                } else {
+                    prevArrival = leg.getArrivalTime();
+                }
+            }
+        }
+
+        return new StatusChangeResult(savedMain, affectedLegs, cascade && !affectedLegs.isEmpty());
     }
 
     /**
-     * Điều hành bay cập nhật tiến trình khai thác thực tế của chuyến
-     * (đang nạp nhiên liệu, đang lên máy bay, đang chuẩn bị cất cánh, đang khởi hành, đang bay, đã hạ cánh).
+     * Điều hành bay cập nhật tiến trình khai thác thực tế (tuân thủ State Machine tuần tự + tự ghi nhận ATD/ATA).
      */
     @Transactional
     public FlightData updateOperationPhase(String flightNumber, LocalDate date, OperationUpdateRequest req) {
@@ -426,23 +727,80 @@ public class FlightCatalogService {
         if ("CANCELLED".equals(current.getStatus())) {
             throw new BadRequestException("Chuyến bay đã bị hủy, không thể cập nhật tiến trình khai thác");
         }
-        OperationPhase phase = OperationPhase.parse(req.getOperationPhase());
-        if (phase == OperationPhase.CANCELLED) {
-            throw new BadRequestException("Hãy dùng endpoint đổi trạng thái (/status) để hủy chuyến bay");
+        OperationPhase currentPhase = OperationPhase.parse(current.resolveOperationPhase());
+        OperationPhase nextPhase = OperationPhase.parse(req.getOperationPhase());
+        OperationPhase.validateTransition(currentPhase, nextPhase);
+
+        LocalDateTime now = LocalDateTime.now();
+        current.setOperationPhase(nextPhase.name());
+        current.setOperationManual(true);
+
+        // Tự động ghi nhận giờ thực tế cất cánh (ATD) và hạ cánh (ATA)
+        if ((nextPhase == OperationPhase.DEPARTING || nextPhase == OperationPhase.IN_FLIGHT)
+                && current.getActualDepartureTime() == null) {
+            current.setActualDepartureTime(now);
+        }
+        if (nextPhase == OperationPhase.LANDED && current.getActualArrivalTime() == null) {
+            current.setActualArrivalTime(now);
         }
 
-        current.setOperationPhase(phase.name());
-        current.setOperationManual(true);
         if (req.getGate() != null && !req.getGate().isBlank()) {
             current.setGate(req.getGate().trim().toUpperCase());
         }
         if (req.getNote() != null) {
             current.setOperationNote(cut(req.getNote().trim(), 255));
         }
-        LocalDateTime now = LocalDateTime.now();
         current.setOperationUpdatedAt(now);
         current.setUpdatedAt(now);
         return repository.save(current).toData();
+    }
+
+    /** Kiểm tra tàu bay không AOG/bảo dưỡng và không trùng lịch quay đầu 35 phút với các chặng khác. */
+    private void validateAircraftSchedule(String aircraftCode, LocalDate flightDate,
+                                          LocalDateTime dep, LocalDateTime arr, String excludeFlightId) {
+        fleetService.validateAircraftAssignable(aircraftCode, dep, arr);
+
+        List<FlightRecord> nearby = repository
+                .findByAircraftCodeAndFlightDateBetweenOrderByFlightDateAscLegSequenceAscDepartureTimeAsc(
+                        aircraftCode, flightDate.minusDays(1), flightDate.plusDays(1));
+        for (FlightRecord other : nearby) {
+            if ("CANCELLED".equalsIgnoreCase(other.getStatus())) continue;
+            if (excludeFlightId != null && excludeFlightId.equals(other.getFlightId())) continue;
+
+            boolean conflict = dep.isBefore(other.getArrivalTime().plusMinutes(MIN_TURNAROUND_MINUTES))
+                    && arr.plusMinutes(MIN_TURNAROUND_MINUTES).isAfter(other.getDepartureTime());
+            if (conflict) {
+                throw new BadRequestException("Xung đột lịch quay đầu tàu bay " + aircraftCode
+                        + " với chuyến " + other.getFlightNumber() + " ("
+                        + other.getDepartureTime().toLocalTime().format(HHMM) + "–"
+                        + other.getArrivalTime().toLocalTime().format(HHMM)
+                        + " ngày " + other.getFlightDate()
+                        + ", cần tối thiểu " + MIN_TURNAROUND_MINUTES + " phút quay đầu)");
+            }
+        }
+    }
+
+    private String resolveAircraftType(String aircraftCode, String explicitType) {
+        if (explicitType != null && !explicitType.isBlank()) {
+            return explicitType.trim();
+        }
+        AircraftRecord dbAc = aircraftRepository.findByCode(aircraftCode).orElse(null);
+        if (dbAc != null) {
+            return dbAc.getAircraftType();
+        }
+        FlightGenerator.AircraftSpec spec = generator.findAircraft(aircraftCode);
+        return spec != null ? spec.type() : "Airbus A321neo";
+    }
+
+    private String normalizePublishStatus(String raw, String defaultVal) {
+        if (raw == null || raw.isBlank()) {
+            return defaultVal;
+        }
+        String norm = raw.trim().toUpperCase();
+        if (!PUBLISH_STATUSES.contains(norm)) {
+            throw new BadRequestException("Trạng thái phát hành chỉ chấp nhận DRAFT hoặc PUBLISHED");
+        }
+        return norm;
     }
 
     public FlightRecord findRecord(String flightNumber, LocalDate date) {

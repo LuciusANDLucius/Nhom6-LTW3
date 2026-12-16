@@ -47,12 +47,12 @@ public class CheckInController {
         return checkInService.lookupForPassenger(code, lastName);
     }
 
-    // Sơ đồ ghế của chuyến bay phục vụ hành khách chọn ghế miễn phí lúc Online Check-in
+    // Sơ đồ ghế của chuyến bay phục vụ hành khách chọn ghế miễn phí lúc Online Check-in (ẩn PII hành khách khác)
     @GetMapping("/seats")
     public List<AirlineSeatDTO> seatsForCheckIn(
             @RequestParam String flightNumber,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return seatService.getSeats(flightNumber, date);
+        return seatService.getSeatsPublic(flightNumber, date);
     }
 
     @PostMapping
