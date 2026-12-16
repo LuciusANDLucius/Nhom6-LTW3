@@ -1,0 +1,685 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { bookingApi, flightApi, getErrorMessage } from '../../../api/client';
+import { VIET_FARE_CLASSES } from '../../../data/bookingConstants';
+import { getDemoMinPrice } from '../../../data/vietjetData';
+import { useLanguage } from '../../../i18n/LanguageContext';
+import { formatShortDate, getFiveDays } from '../../../utils/formatters';
+import BookingSummarySidebar from './BookingSummarySidebar';
+import StepPassengerInfo from './StepPassengerInfo';
+import StepPayment from './StepPayment';
+import StepSelectFlight from './StepSelectFlight';
+import StepServices, { BAGGAGE_OPTIONS, PASSENGER_EXTRAS } from './StepServices';
+
+export default function FlightSearchPage({
+  results,
+  searchParams,
+  onSearchParamsChange,
+  onSearchSubmit,
+  airports,
+  onBackHome,
+  onBookingConfirmed,
+  usingDemoData,
+  user,
+  onRequireLogin,
+  initialDraft,
+}) {
+  const { formatPrice } = useLanguage();
+
+  // Wizard Step: 1 = Chọn chuyến bay, 2 = Thông tin hành khách, 3 = Dịch vụ bổ trợ, 4 = Thanh toán & Hoàn tất
+  const [step, setStep] = useState(() => initialDraft?.step || 1);
+
+  // Step 1 state
+  const [selectedCell, setSelectedCell] = useState(() => initialDraft?.selectedCell || null);
+
+  // Step 2 state (Passenger Form)
+  const [passengerFormOpen, setPassengerFormOpen] = useState(true);
+  const [passenger, setPassenger] = useState(() => ({
+    gender: 'Nam',
+    lastName: '',
+    firstName: '',
+    dob: '',
+    country: 'Việt Nam',
+    phone: '',
+    email: '',
+    idCard: '',
+    address: '',
+    skyjoyId: '',
+    allowPromo: false,
+    allowSurvey: false,
+    saveForNext: false,
+    agreeTerms: false,
+    ...(initialDraft?.passenger || {}),
+  }));
+  const [formErrors, setFormErrors] = useState({});
+
+  // Step 3 state (Seat Map, Baggage, Travel Safe Insurance, Passenger Extras)
+  const [selectedSeat, setSelectedSeat] = useState(null);
+  const [selectedBaggage, setSelectedBaggage] = useState(() => {
+    if (initialDraft?.selectedBaggageId) {
+      return (
+        BAGGAGE_OPTIONS.find((b) => b.id === initialDraft.selectedBaggageId) || BAGGAGE_OPTIONS[1]
+      );
+    }
+    return BAGGAGE_OPTIONS[1];
+  });
+  const [travelSafe, setTravelSafe] = useState(
+    initialDraft?.travelSafe !== undefined ? initialDraft.travelSafe : true
+  );
+  const [selectedExtras, setSelectedExtras] = useState(() => initialDraft?.selectedExtras || []);
+
+  // Step 4 state (Payment & PNR)
+  const [paymentMethod, setPaymentMethod] = useState('vnpay');
+  const [confirmedBooking, setConfirmedBooking] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState('');
+
+  // Ghế thật của chuyến đang chọn (null nếu đang dùng dữ liệu minh họa)
+  const [seats, setSeats] = useState(null);
+  const [seatError, setSeatError] = useState('');
+  const [needLogin, setNeedLogin] = useState(false);
+
+  const fromAirport = airports.find((a) => a.code === searchParams.from);
+  const toAirport = airports.find((a) => a.code === searchParams.to);
+  const searchedPassengers = searchParams.adults + searchParams.children + searchParams.infants;
+  const passengerCount = 1;
+  const promoDiscount = searchParams.promoCode ? 0.1 : 0;
+  const cheapestFlightId = (results || []).reduce(
+    (best, f) => (best === null || f.basePrice < best.basePrice ? f : best),
+    null
+  )?.id;
+
+  const fiveDays = useMemo(
+    () => getFiveDays(searchParams.departDate),
+    [searchParams.departDate]
+  );
+
+  // Giá thấp nhất cho 5 ngày trên thanh chọn ngày
+  const [dayMinPrices, setDayMinPrices] = useState({});
+
+  useEffect(() => {
+    if (usingDemoData) {
+      const demoMap = {};
+      fiveDays.forEach((d) => {
+        demoMap[d.iso] = getDemoMinPrice(searchParams.from, searchParams.to, d.iso);
+      });
+      setDayMinPrices(demoMap);
+      return;
+    }
+
+    let cancelled = false;
+    Promise.all(
+      fiveDays.map(async (d) => {
+        if (d.iso === searchParams.departDate) {
+          const min = (results || []).length
+            ? Math.min(...results.map((f) => Number(f.basePrice)))
+            : null;
+          return [d.iso, min];
+        }
+        try {
+          const list = await flightApi.search(searchParams.from, searchParams.to, d.iso);
+          const min =
+            Array.isArray(list) && list.length > 0
+              ? Math.min(...list.map((f) => Number(f.price)))
+              : null;
+          return [d.iso, min];
+        } catch {
+          return [d.iso, null];
+        }
+      })
+    ).then((entries) => {
+      if (!cancelled) {
+        setDayMinPrices(Object.fromEntries(entries));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    fiveDays,
+    searchParams.from,
+    searchParams.to,
+    searchParams.departDate,
+    results,
+    usingDemoData,
+  ]);
+
+  const selectedFlight = useMemo(
+    () => (results || []).find((f) => f.id === selectedCell?.flightId) || null,
+    [results, selectedCell]
+  );
+
+  const selectedFare = useMemo(
+    () => VIET_FARE_CLASSES.find((fc) => fc.id === selectedCell?.fareId) || null,
+    [selectedCell]
+  );
+
+  const cabin = selectedFare ? (selectedFare.id === 'business' ? 'BUSINESS' : 'ECONOMY') : null;
+
+  useEffect(() => {
+    setSeats(null);
+    if (!selectedFlight || usingDemoData) return;
+    let active = true;
+    flightApi
+      .getSeats(selectedFlight.id)
+      .then((data) => active && setSeats(data))
+      .catch(() => active && setSeats(null));
+    return () => {
+      active = false;
+    };
+  }, [selectedFlight?.id, usingDemoData]);
+
+  useEffect(() => {
+    setSelectedSeat((prev) => (prev && prev.flightId !== selectedFlight?.id ? null : prev));
+  }, [selectedFlight?.id]);
+
+  useEffect(() => {
+    setSelectedSeat((prev) => {
+      if (prev?.seatClass && cabin && prev.seatClass !== cabin) {
+        if (prev.id) flightApi.releaseSeat(prev.id).catch(() => {});
+        return null;
+      }
+      return prev;
+    });
+  }, [cabin]);
+
+  useEffect(() => {
+    if (confirmedBooking) {
+      try {
+        localStorage.removeItem('vivuBookingDraft');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    try {
+      const draft = {
+        searchParams,
+        step,
+        selectedCell,
+        passenger,
+        selectedBaggageId: selectedBaggage?.id || null,
+        travelSafe,
+        selectedExtras,
+        savedAt: Date.now(),
+      };
+      localStorage.setItem('vivuBookingDraft', JSON.stringify(draft));
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    confirmedBooking,
+    searchParams,
+    step,
+    selectedCell,
+    passenger,
+    selectedBaggage,
+    travelSafe,
+    selectedExtras,
+  ]);
+
+  useEffect(() => {
+    if (user?.email) {
+      setPassenger((prev) => (prev.email ? prev : { ...prev, email: user.email }));
+    }
+  }, [user]);
+
+  const baseFareVnd =
+    selectedFlight && selectedFare
+      ? Math.round(selectedFlight.basePrice * selectedFare.multiplier * (1 - promoDiscount)) *
+        passengerCount
+      : 0;
+  const taxFeeVnd = selectedFlight
+    ? Math.round(baseFareVnd * 0.25 + 450000 * passengerCount)
+    : 0;
+  const seatVnd = (selectedSeat?.price || 0) * passengerCount;
+  const baggageVnd = (selectedBaggage?.price || 0) * passengerCount;
+  const extrasVnd =
+    PASSENGER_EXTRAS.filter((e) => selectedExtras.includes(e.id)).reduce(
+      (sum, e) => sum + e.price,
+      0
+    ) * passengerCount;
+  const servicesVnd = step >= 3 ? seatVnd + baggageVnd + extrasVnd : 0;
+  const insuranceVnd = step >= 3 && travelSafe ? 44000 * passengerCount : 0;
+  const tripSubtotalVnd = selectedFlight ? baseFareVnd + taxFeeVnd + servicesVnd : 0;
+  const grandTotalVnd = selectedFlight ? tripSubtotalVnd + insuranceVnd : 0;
+
+  const handleToggleExtra = (id) => {
+    setSelectedExtras((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const fullPassengerName = [passenger.lastName, passenger.firstName]
+    .filter(Boolean)
+    .join(' ')
+    .toUpperCase();
+
+  const updatePassengerField = (field, value) => {
+    setPassenger((prev) => ({ ...prev, [field]: value }));
+    setFormErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const handleSelectSeat = async (seat) => {
+    setSeatError('');
+    if (!seat) {
+      if (selectedSeat?.id) flightApi.releaseSeat(selectedSeat.id).catch(() => {});
+      setSelectedSeat(null);
+      return;
+    }
+    if (!seats) {
+      setSelectedSeat({ ...seat, flightId: selectedFlight?.id });
+      return;
+    }
+    if (!user) {
+      setSeatError('Vui lòng đăng nhập để chọn ghế.');
+      onRequireLogin();
+      return;
+    }
+    try {
+      await flightApi.holdSeat(seat.id);
+      if (selectedSeat?.id && selectedSeat.id !== seat.id) {
+        flightApi.releaseSeat(selectedSeat.id).catch(() => {});
+      }
+      setSelectedSeat({ ...seat, flightId: selectedFlight.id });
+    } catch (err) {
+      setSeatError(getErrorMessage(err));
+      flightApi.getSeats(selectedFlight.id).then(setSeats).catch(() => {});
+    }
+  };
+
+  const validateStep2 = () => {
+    const errs = {};
+    if (!passenger.lastName.trim()) errs.lastName = '*Vui lòng nhập họ';
+    if (!passenger.firstName.trim())
+      errs.firstName = '*Vui lòng nhập tên đệm và tên theo đúng thứ tự giấy tờ tùy thân';
+    if (!passenger.dob.trim()) errs.dob = '*Vui lòng chọn ngày sinh';
+    if (!passenger.idCard.trim()) errs.idCard = '*Vui lòng nhập CCCD / Hộ chiếu';
+    if (!passenger.country.trim()) errs.country = '*Vui lòng chọn quốc gia';
+    if (!passenger.phone.trim()) errs.phone = '*Vui lòng nhập số điện thoại';
+    if (!passenger.email.trim()) errs.email = '*Vui lòng nhập địa chỉ email của bạn.';
+    if (!passenger.agreeTerms)
+      errs.agreeTerms = '*Vui lòng đồng ý với điều khoản và điều kiện trước khi tiếp tục.';
+    setFormErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleShiftDate = (daysDelta) => {
+    const d = new Date(searchParams.departDate || Date.now());
+    d.setDate(d.getDate() + daysDelta);
+    const nextIso = d.toISOString().split('T')[0];
+    const nextParams = { ...searchParams, departDate: nextIso };
+    setSelectedCell(null);
+    onSearchParamsChange(nextParams);
+    onSearchSubmit(null, nextParams);
+  };
+
+  const handlePickDate = (iso) => {
+    const nextParams = { ...searchParams, departDate: iso };
+    setSelectedCell(null);
+    onSearchParamsChange(nextParams);
+    onSearchSubmit(null, nextParams);
+  };
+
+  const handleSelectCell = (flight, fare, isSoldOut) => {
+    if (isSoldOut) return;
+    if (selectedCell?.flightId === flight.id && selectedCell?.fareId === fare.id) {
+      setSelectedCell(null);
+    } else {
+      setSelectedCell({ flightId: flight.id, fareId: fare.id });
+    }
+  };
+
+  const handleConfirmBooking = async () => {
+    setBookingError('');
+    if (usingDemoData || !seats) {
+      setBookingError('Không kết nối được máy chủ nên chưa thể đặt vé. Vui lòng thử lại sau.');
+      return;
+    }
+    const seatToBook =
+      selectedSeat ||
+      seats.find((seat) => seat.status === 'AVAILABLE' && seat.seatClass === cabin);
+    if (!seatToBook) {
+      setBookingError('Chuyến bay đã hết ghế trống của hạng vé này.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await bookingApi.create({
+        flightId: selectedFlight.id,
+        fareClass: selectedFare.id,
+        promoCode: searchParams.promoCode || '',
+        servicesAmount: servicesVnd + insuranceVnd,
+        contactEmail: passenger.email.trim(),
+        contactPhone: passenger.phone.trim(),
+        passengers: [
+          {
+            fullName: fullPassengerName,
+            idNumber: passenger.idCard.trim(),
+            seatId: seatToBook.id,
+          },
+        ],
+      });
+      const booking = {
+        id: result.id,
+        pnr: result.bookingCode,
+        passengerName: result.passengers[0]?.fullName || fullPassengerName,
+        seatNumber: result.passengers[0]?.seatNumber,
+        email: result.contactEmail,
+        phone: result.contactPhone,
+        flightNumber: result.flightNumber,
+        route: `${result.departureCode} → ${result.arrivalCode}`,
+        date: searchParams.departDate,
+        fareClass: selectedFare.label,
+        total: Number(result.totalPrice),
+        status: 'Đã xác nhận',
+      };
+      setConfirmedBooking(booking);
+      onBookingConfirmed(booking);
+    } catch (err) {
+      if (err?.response?.status === 401) {
+        setBookingError('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+        onRequireLogin();
+      } else {
+        setBookingError(
+          err?.response
+            ? getErrorMessage(err)
+            : 'Không kết nối được máy chủ, vui lòng thử lại sau.'
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleNextStep = () => {
+    if (step === 1) {
+      if (!selectedFlight) return;
+      setStep(2);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (step === 2) {
+      if (!validateStep2()) return;
+      setStep(3);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (step === 3) {
+      if (!user) {
+        setNeedLogin(true);
+        onRequireLogin();
+        return;
+      }
+      setNeedLogin(false);
+      setStep(4);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (step === 4 && !confirmedBooking) {
+      handleConfirmBooking();
+    }
+  };
+
+  const handlePrevStep = () => {
+    if (step === 1) {
+      onBackHome();
+    } else {
+      setStep((prev) => prev - 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  return (
+    <div
+      className="min-h-screen flex flex-col"
+      style={{
+        backgroundImage:
+          'linear-gradient(180deg, rgba(235,244,255,0.68) 0%, rgba(244,249,255,0.58) 55%, rgba(226,238,255,0.75) 100%), url("https://images.unsplash.com/photo-1513002749550-c59d786b8e6c?auto=format&fit=crop&w=1800&q=85")',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundAttachment: 'fixed',
+      }}
+    >
+      {/* Top Red Mini Nav */}
+      <header className="bg-vj-red text-white shadow-sm">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="inline-flex items-center gap-1.5 rounded-md bg-white/15 hover:bg-white/25 px-3.5 py-1.5 text-xs font-bold text-white transition"
+            >
+              <span>←</span>
+              <span>Trang chủ</span>
+            </button>
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="flex items-center focus:outline-none"
+            >
+              <img
+                src="/images/logo-vivuair.png"
+                alt="Vi Vu Air"
+                className="h-7 sm:h-8 w-auto object-contain"
+              />
+            </button>
+          </div>
+          <span className="text-xs font-semibold text-white/90 hidden sm:inline">
+            Hotline hỗ trợ 24/7: <strong className="text-vj-yellow">1900 1886</strong>
+          </span>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 pt-5 pb-28">
+        {/* Thanh tuyến bay + 4 bước đặt vé */}
+        <div className="rounded-lg bg-white border border-slate-200 border-l-4 border-l-vj-red px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wide">
+              {searchParams.tripType === 'roundtrip' ? 'Chuyến bay khứ hồi' : 'Chuyến bay một chiều'}{' '}
+              · {searchParams.adults} người lớn
+              {searchParams.children > 0 ? `, ${searchParams.children} trẻ em` : ''}
+              {searchParams.infants > 0 ? `, ${searchParams.infants} em bé` : ''}
+            </div>
+            <div className="mt-1 text-lg sm:text-xl font-extrabold text-slate-900">
+              {fromAirport?.city || searchParams.from} ({searchParams.from}){' '}
+              <span className="text-vj-red">→</span> {toAirport?.city || searchParams.to} (
+              {searchParams.to})
+            </div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              Ngày đi {formatShortDate(searchParams.departDate)}
+              {searchParams.tripType === 'roundtrip' && searchParams.returnDate
+                ? ` · Ngày về ${formatShortDate(searchParams.returnDate)}`
+                : ''}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {[
+              { num: 1, title: 'Chuyến bay' },
+              { num: 2, title: 'Hành khách' },
+              { num: 3, title: 'Dịch vụ' },
+              { num: 4, title: 'Thanh toán' },
+            ].map((st, idx) => {
+              const isDone = step > st.num;
+              const isCurrent = step === st.num;
+              return (
+                <React.Fragment key={st.num}>
+                  {idx > 0 && <span className="hidden sm:block w-5 h-px bg-slate-300" />}
+                  <button
+                    type="button"
+                    disabled={st.num > step}
+                    onClick={() => st.num < step && setStep(st.num)}
+                    title={`${st.num}. ${st.title}`}
+                    className={`flex items-center gap-1.5 ${
+                      st.num < step ? 'cursor-pointer' : 'cursor-default'
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold transition ${
+                        isDone
+                          ? 'bg-emerald-600 text-white'
+                          : isCurrent
+                          ? 'bg-vj-red text-white'
+                          : 'bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {isDone ? '✓' : st.num}
+                    </span>
+                    <span
+                      className={`hidden lg:inline text-xs font-semibold ${
+                        isCurrent ? 'text-slate-900' : 'text-slate-500'
+                      }`}
+                    >
+                      {st.title}
+                    </span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+
+        {needLogin && !user && (
+          <div className="mt-4 rounded-lg bg-amber-50 border border-amber-200 px-5 py-3 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-3">
+            <span>Bạn cần đăng nhập hoặc đăng ký tài khoản để tiếp tục thanh toán.</span>
+            <button
+              type="button"
+              onClick={onRequireLogin}
+              className="rounded-md bg-vj-red hover:bg-vj-redDark text-white px-4 py-1.5 text-xs font-bold transition"
+            >
+              Đăng nhập / Đăng ký
+            </button>
+          </div>
+        )}
+
+        {/* Two-Column Grid */}
+        <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-8 space-y-4">
+            {step === 1 && (
+              <StepSelectFlight
+                results={results}
+                searchParams={searchParams}
+                fiveDays={fiveDays}
+                dayMinPrices={dayMinPrices}
+                promoDiscount={promoDiscount}
+                cheapestFlightId={cheapestFlightId}
+                selectedCell={selectedCell}
+                fromAirport={fromAirport}
+                toAirport={toAirport}
+                user={user}
+                onRequireLogin={onRequireLogin}
+                onShiftDate={handleShiftDate}
+                onPickDate={handlePickDate}
+                onSelectCell={handleSelectCell}
+              />
+            )}
+
+            {step === 2 && (
+              <StepPassengerInfo
+                searchedPassengers={searchedPassengers}
+                user={user}
+                onRequireLogin={onRequireLogin}
+                passengerFormOpen={passengerFormOpen}
+                onToggleFormOpen={() => setPassengerFormOpen((prev) => !prev)}
+                passenger={passenger}
+                formErrors={formErrors}
+                onUpdateField={updatePassengerField}
+              />
+            )}
+
+            {step === 3 && (
+              <StepServices
+                fromCode={searchParams.from}
+                toCode={searchParams.to}
+                passengerName={fullPassengerName}
+                selectedSeat={selectedSeat}
+                onSelectSeat={handleSelectSeat}
+                cabin={seats ? cabin : null}
+                seats={seats}
+                seatError={seatError}
+                selectedBaggage={selectedBaggage}
+                onSelectBaggage={setSelectedBaggage}
+                travelSafe={travelSafe}
+                onToggleTravelSafe={() => setTravelSafe((prev) => !prev)}
+                selectedExtras={selectedExtras}
+                onToggleExtra={handleToggleExtra}
+              />
+            )}
+
+            {step === 4 && (
+              <StepPayment
+                bookingError={bookingError}
+                confirmedBooking={confirmedBooking}
+                paymentMethod={paymentMethod}
+                onSelectPaymentMethod={setPaymentMethod}
+                formatPrice={formatPrice}
+                onBackHome={onBackHome}
+              />
+            )}
+          </div>
+
+          <BookingSummarySidebar
+            step={step}
+            fullPassengerName={fullPassengerName}
+            passengerCount={passengerCount}
+            fromAirport={fromAirport}
+            toAirport={toAirport}
+            searchParams={searchParams}
+            selectedFlight={selectedFlight}
+            selectedFare={selectedFare}
+            tripSubtotalVnd={tripSubtotalVnd}
+            baseFareVnd={baseFareVnd}
+            taxFeeVnd={taxFeeVnd}
+            servicesVnd={servicesVnd}
+            insuranceVnd={insuranceVnd}
+            grandTotalVnd={grandTotalVnd}
+            formatPrice={formatPrice}
+          />
+        </div>
+      </main>
+
+      {/* Fixed Bottom Bar */}
+      {!confirmedBooking && (
+        <div className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+          <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={handlePrevStep}
+              className="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-5 py-2 text-xs sm:text-sm font-semibold text-slate-700 transition"
+            >
+              Quay lại
+            </button>
+
+            <div className="text-center">
+              <div className="text-[11px] font-semibold text-slate-500">Tổng tiền</div>
+              <div className="text-base sm:text-lg font-extrabold text-slate-900">
+                {formatPrice(grandTotalVnd)}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={(step === 1 && !selectedFlight) || submitting}
+              onClick={handleNextStep}
+              className={`rounded-xl px-8 py-2.5 text-sm font-extrabold shadow-sm transition ${
+                (step === 1 && !selectedFlight) || submitting
+                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  : 'bg-gradient-to-b from-[#FFE347] to-[#F9B700] hover:brightness-95 text-vj-dark'
+              }`}
+            >
+              {submitting ? 'Đang xử lý...' : step === 4 ? 'Thanh toán ngay' : 'Đi tiếp'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

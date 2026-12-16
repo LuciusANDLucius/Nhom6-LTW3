@@ -1,0 +1,48 @@
+server:
+  port: 8900
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns:
+              - "http://localhost:*"
+              - "http://127.0.0.1:*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        # lb://TEN-SERVICE: Gateway hỏi Eureka để tìm service rồi chia tải
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/users/**, /api/notifications/**
+        - id: flight-service
+          uri: lb://flight-service
+          predicates:
+            - Path=/api/flights/**, /api/airports/**, /api/price-compare/**, /api/pricing/**
+        - id: booking-service
+          uri: lb://booking-service
+          predicates:
+            - Path=/api/bookings/**
+
+eureka:
+  instance:
+    hostname: localhost
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+# Khóa kiểm tra JWT, phải giống jwt.secret của user-service
+jwt:
+  secret: ${JWT_SECRET:nhom6-airline-ticket-secret-key-at-least-32-bytes}

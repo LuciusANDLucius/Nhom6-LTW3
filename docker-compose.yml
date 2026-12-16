@@ -1,0 +1,35 @@
+# Hạ tầng dùng chung: MySQL, Redis, RabbitMQ
+# Chạy: docker compose up -d
+services:
+  mysql:
+    image: mysql:8
+    container_name: nhom6-mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3308:3306"   # cổng 3306/3307 trên máy đang bị chiếm
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d   # tự chạy các file SQL lần đầu
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    container_name: nhom6-redis
+    ports:
+      - "6380:6379"   # cổng 6379 trên máy đang bị chiếm
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: nhom6-rabbitmq
+    ports:
+      - "5672:5672"     # cổng ứng dụng kết nối
+      - "15672:15672"   # giao diện quản lý (guest/guest)
+
+volumes:
+  mysql-data:
