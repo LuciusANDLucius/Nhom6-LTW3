@@ -8,6 +8,7 @@ const ACTION_META = {
   UPDATE_FLIGHT: ['Sửa giờ/giá', 'blue'],
   CHANGE_STATUS: ['Đổi trạng thái', 'amber'],
   UPDATE_OPERATION: ['Tiến trình bay', 'blue'],
+  UPDATE_SEAT_STATUS: ['Đổi trạng thái ghế', 'indigo'],
   COUNTER_CHECKIN: ['Check-in quầy', 'green'],
   BOARD_PASSENGER: ['Lên tàu bay', 'green'],
   CANCEL_CHECKIN: ['Hủy check-in', 'amber'],

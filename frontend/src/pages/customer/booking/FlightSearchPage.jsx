@@ -341,17 +341,10 @@ export default function FlightSearchPage({
       setBookingError('Không kết nối được máy chủ nên chưa thể đặt vé. Vui lòng thử lại sau.');
       return;
     }
-    const seatToBook =
-      selectedSeat ||
-      seats.find((seat) => seat.status === 'AVAILABLE' && seat.seatClass === cabin);
-    if (!seatToBook) {
-      setBookingError('Chuyến bay đã hết ghế trống của hạng vé này.');
-      return;
-    }
 
     setSubmitting(true);
     try {
-      const result = await bookingApi.create({
+      const created = await bookingApi.create({
         flightId: selectedFlight.id,
         fareClass: selectedFare.id,
         promoCode: searchParams.promoCode || '',
@@ -362,10 +355,18 @@ export default function FlightSearchPage({
           {
             fullName: fullPassengerName,
             idNumber: passenger.idCard.trim(),
-            seatId: seatToBook.id,
+            // TH1: Khách chọn ghế yêu thích -> gửi seatId. TH2: Không chọn -> null (chọn khi Check-in)
+            seatId: selectedSeat ? selectedSeat.id : null,
           },
         ],
       });
+      // Thanh toán giả lập ngay sau khi tạo đơn giữ chỗ -> chuyển sang CONFIRMED, chốt ghế BOOKED & đồng bộ check-in hãng
+      const result =
+        created.status === 'PENDING_PAYMENT'
+          ? await bookingApi.pay(created.id, {
+              paymentMethod: (paymentMethod || 'CARD').toUpperCase(),
+            })
+          : created;
       const booking = {
         id: result.id,
         pnr: result.bookingCode,

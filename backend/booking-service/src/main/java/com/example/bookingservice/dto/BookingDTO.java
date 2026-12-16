@@ -35,6 +35,8 @@ public class BookingDTO {
     private String paymentMethod;
     private String paymentReference;
     private BigDecimal refundAmount;
+    private LocalDateTime refundedAt;
+    private String refundReference;
     private String cancelReason;
     private boolean exchangeEligible;
     private LocalDateTime exchangeDeadline;
@@ -78,6 +80,8 @@ public class BookingDTO {
         dto.paymentMethod = b.getPaymentMethod();
         dto.paymentReference = b.getPaymentReference();
         dto.refundAmount = b.getRefundAmount();
+        dto.refundedAt = b.getRefundedAt();
+        dto.refundReference = b.getRefundReference();
         dto.cancelReason = b.getCancelReason();
         dto.exchangeEligible = b.isExchangeEligible();
         dto.exchangeDeadline = b.getExchangeDeadline();
@@ -116,6 +120,8 @@ public class BookingDTO {
     public String getPaymentMethod() { return paymentMethod; }
     public String getPaymentReference() { return paymentReference; }
     public BigDecimal getRefundAmount() { return refundAmount; }
+    public LocalDateTime getRefundedAt() { return refundedAt; }
+    public String getRefundReference() { return refundReference; }
     public String getCancelReason() { return cancelReason; }
     public boolean isExchangeEligible() { return exchangeEligible; }
     public LocalDateTime getExchangeDeadline() { return exchangeDeadline; }

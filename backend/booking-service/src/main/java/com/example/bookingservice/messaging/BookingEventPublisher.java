@@ -57,10 +57,13 @@ public class BookingEventPublisher {
                 payload.put("flightId", booking.getFlightNumber() + "-" + booking.getDepartureTime().toLocalDate());
             }
             payload.put("fareClass", booking.getFareClass());
-            payload.put("passengers", passengers.stream().map(p -> Map.of(
-                    "fullName", p.getFullName(),
-                    "idNumber", p.getIdNumber(),
-                    "seatNumber", p.getSeatNumber())).toList());
+            payload.put("passengers", passengers.stream().map(p -> {
+                Map<String, Object> pm = new LinkedHashMap<>();
+                pm.put("fullName", p.getFullName());
+                pm.put("idNumber", p.getIdNumber());
+                pm.put("seatNumber", p.getSeatNumber()); // có thể null nếu khách chọn ghế lúc Check-in
+                return pm;
+            }).toList());
 
             rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.TICKET_SYNC_KEY, payload);
             log.info("Đã phát sự kiện đồng bộ vé {} [{}] sang hệ thống Check-in hãng",

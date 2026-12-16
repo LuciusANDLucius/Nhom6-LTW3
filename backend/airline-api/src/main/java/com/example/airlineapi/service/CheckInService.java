@@ -37,11 +37,14 @@ public class CheckInService {
 
     private final CheckInRepository repository;
     private final FlightRepository flightRepository;
+    private final AirlineSeatService seatService;
     private final AuditLogService audit;
 
-    public CheckInService(CheckInRepository repository, FlightRepository flightRepository, AuditLogService audit) {
+    public CheckInService(CheckInRepository repository, FlightRepository flightRepository,
+                          AirlineSeatService seatService, AuditLogService audit) {
         this.repository = repository;
         this.flightRepository = flightRepository;
+        this.seatService = seatService;
         this.audit = audit;
     }
 
@@ -97,7 +100,7 @@ public class CheckInService {
             String fullName = str(p.get("fullName"));
             String idNumber = str(p.get("idNumber"));
             String seatNumber = str(p.get("seatNumber"));
-            if (fullName == null || idNumber == null || seatNumber == null) continue;
+            if (fullName == null || idNumber == null) continue;
 
             CheckInRecord rec = repository.findByBookingCodeAndIdNumber(code, idNumber)
                     .orElseGet(CheckInRecord::new);
@@ -113,7 +116,7 @@ public class CheckInService {
             rec.setDepartureAirport(depCode.toUpperCase());
             rec.setArrivalAirport(arrCode.toUpperCase());
             rec.setDepartureTime(depTime);
-            rec.setSeatNumber(seatNumber.toUpperCase());
+            rec.setSeatNumber(seatNumber != null ? seatNumber.toUpperCase() : null);
             rec.setFareClass(fareClass);
             rec.setTicketStatus("ACTIVE");
             rec.setGate(gate);
@@ -175,7 +178,7 @@ public class CheckInService {
                 result.add(CheckInTicketDTO.of(rec));
                 continue;
             }
-            performCheckIn(rec, liveFlight, baggage, "ONLINE", "PASSENGER");
+            performCheckIn(rec, liveFlight, baggage, req.getSeatNumber(), "ONLINE", "PASSENGER");
             result.add(CheckInTicketDTO.of(rec));
         }
         return result;
@@ -235,10 +238,10 @@ public class CheckInService {
         List<CheckInTicketDTO> result = new ArrayList<>();
         for (CheckInRecord rec : targets) {
             if ("NOT_CHECKED_IN".equals(rec.getCheckinStatus())) {
-                performCheckIn(rec, liveFlight, baggage, "COUNTER", actor);
+                performCheckIn(rec, liveFlight, baggage, req.getSeatNumber(), "COUNTER", actor);
                 audit.record(actor, "COUNTER_CHECKIN", rec.getBookingCode() + "/" + rec.getSeatNumber(),
                         "Check-in tại quầy cho " + rec.getPassengerName() + " chuyến " + rec.getFlightNumber()
-                                + ", hành lý: " + baggage + " kiện, thẻ: " + rec.getBoardingPassCode());
+                                + ", ghế " + rec.getSeatNumber() + ", hành lý: " + baggage + " kiện, thẻ: " + rec.getBoardingPassCode());
             }
             result.add(CheckInTicketDTO.of(rec));
         }
@@ -295,7 +298,14 @@ public class CheckInService {
     }
 
     private void performCheckIn(CheckInRecord rec, FlightRecord liveFlight, int baggageCount,
-                                String channel, String actor) {
+                                String requestedSeatNumber, String channel, String actor) {
+        // Nếu vé chưa chọn ghế lúc đặt thì chọn theo yêu cầu (hoặc tự gán ghế trống đúng hạng) và đồng bộ sang Sàn
+        if (rec.getSeatNumber() == null || rec.getSeatNumber().isBlank()) {
+            String assigned = seatService.assignSeatForCheckIn(
+                    rec.getFlightNumber(), rec.getFlightDate(), requestedSeatNumber, rec.getFareClass(), actor);
+            rec.setSeatNumber(assigned);
+        }
+
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime effectiveDep = liveFlight != null ? liveFlight.getDepartureTime() : rec.getDepartureTime();
         String gate = (liveFlight != null && liveFlight.getGate() != null) ? liveFlight.getGate() : rec.getGate();

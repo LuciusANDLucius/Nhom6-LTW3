@@ -7,6 +7,7 @@ public class CheckInRequest {
     private String idNumber;              // tùy chọn: CCCD/passport của hành khách cụ thể
     private Long checkinRecordId;         // tùy chọn: chỉ định 1 hành khách trong đơn
     private Integer checkedBaggageCount;  // tùy chọn: số kiện hành lý ký gửi (mặc định 0)
+    private String seatNumber;            // tùy chọn: ghế khách/nhân viên chọn khi làm thủ tục Check-in
 
     public String getBookingCode() { return bookingCode; }
     public void setBookingCode(String bookingCode) { this.bookingCode = bookingCode; }
@@ -22,4 +23,7 @@ public class CheckInRequest {
 
     public Integer getCheckedBaggageCount() { return checkedBaggageCount; }
     public void setCheckedBaggageCount(Integer checkedBaggageCount) { this.checkedBaggageCount = checkedBaggageCount; }
+
+    public String getSeatNumber() { return seatNumber; }
+    public void setSeatNumber(String seatNumber) { this.seatNumber = seatNumber; }
 }

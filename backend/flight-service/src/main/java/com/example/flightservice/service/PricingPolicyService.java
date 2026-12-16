@@ -40,8 +40,8 @@ public class PricingPolicyService {
         PricingPolicy current = getCurrent();
         if (req.getMarkupPercent() != null) {
             double m = req.getMarkupPercent().doubleValue();
-            if (m < -20 || m > 100) {
-                throw new BadRequestException("Biên độ điều chỉnh giá sàn phải trong khoảng -20% đến 100%");
+            if (m <= 0 || m > 100) {
+                throw new BadRequestException("Biên độ giá sàn phải lớn hơn 0% và tối đa 100% để giá bán sàn cao hơn giá gốc hãng!");
             }
             current.setMarkupPercent(req.getMarkupPercent());
         }

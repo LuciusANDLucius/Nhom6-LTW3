@@ -9,7 +9,7 @@ import AirlineStatusModal from './AirlineStatusModal';
 const defaultDate = () => new Date().toLocaleDateString('sv-SE');
 const flightDateOf = (flight) => flight.flightId.slice(-10);
 
-export default function AirlineFlightsPage({ canOperate = true }) {
+export default function AirlineFlightsPage({ canOperate = true, onViewSeats }) {
   const [date, setDate] = useState(defaultDate);
   const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
@@ -256,6 +256,15 @@ export default function AirlineFlightsPage({ canOperate = true }) {
                   </td>
                   {canOperate && (
                     <td className="space-x-1 whitespace-nowrap text-right">
+                      {onViewSeats && (
+                        <button
+                          type="button"
+                          onClick={() => onViewSeats(f.flightNumber, flightDateOf(f))}
+                          className="adm-btn-ghost"
+                        >
+                          💺 Ghế
+                        </button>
+                      )}
                       {f.status !== 'CANCELLED' && (
                         <button
                           type="button"

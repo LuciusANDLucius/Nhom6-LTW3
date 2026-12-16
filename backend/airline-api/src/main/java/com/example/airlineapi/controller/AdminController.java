@@ -3,6 +3,7 @@ package com.example.airlineapi.controller;
 import com.example.airlineapi.config.WebConfig;
 import com.example.airlineapi.dto.AdminFlightResponse;
 import com.example.airlineapi.dto.AirlineDashboardResponse;
+import com.example.airlineapi.dto.AirlineSeatDTO;
 import com.example.airlineapi.dto.AuditEntry;
 import com.example.airlineapi.dto.ChaosRequest;
 import com.example.airlineapi.dto.CreateFlightRequest;
@@ -13,6 +14,7 @@ import com.example.airlineapi.dto.UpdateFlightRequest;
 import com.example.airlineapi.exception.BadRequestException;
 import com.example.airlineapi.messaging.AirlineEventPublisher;
 import com.example.airlineapi.service.AirlineDashboardService;
+import com.example.airlineapi.service.AirlineSeatService;
 import com.example.airlineapi.service.AuditLogService;
 import com.example.airlineapi.service.ChaosService;
 import com.example.airlineapi.service.FlightCatalogService;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 
 // Chỉ dành cho nội bộ hãng bay (và admin sàn khi được cấp khóa nội bộ): phân quyền rõ vai trò ở WebConfig.
 // - GET /dashboard, GET /flights: AIRLINE_ADMIN, FLIGHT_OPERATOR, CHECKIN_STAFF
@@ -35,14 +38,17 @@ import java.util.List;
 public class AdminController {
     private final FlightCatalogService catalog;
     private final AirlineDashboardService dashboardService;
+    private final AirlineSeatService seatService;
     private final ChaosService chaos;
     private final AuditLogService audit;
     private final AirlineEventPublisher eventPublisher;
 
     public AdminController(FlightCatalogService catalog, AirlineDashboardService dashboardService,
-                           ChaosService chaos, AuditLogService audit, AirlineEventPublisher eventPublisher) {
+                           AirlineSeatService seatService, ChaosService chaos, AuditLogService audit,
+                           AirlineEventPublisher eventPublisher) {
         this.catalog = catalog;
         this.dashboardService = dashboardService;
+        this.seatService = seatService;
         this.chaos = chaos;
         this.audit = audit;
         this.eventPublisher = eventPublisher;
@@ -147,6 +153,26 @@ public class AdminController {
                         + (updated.operationNote() != null ? " - " + updated.operationNote() : ""));
         String warning = eventPublisher.publishFlightUpserted(updated);
         return AdminFlightResponse.of(updated, warning);
+    }
+
+    // Xem sơ đồ ghế của chuyến bay (cả 3 vai trò đều xem được)
+    @GetMapping("/flights/{flightNumber}/seats")
+    public List<AirlineSeatDTO> listSeats(
+            @PathVariable String flightNumber,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return seatService.getSeats(flightNumber, date);
+    }
+
+    // Thay đổi trạng thái ghế (chỉ AIRLINE_ADMIN / FLIGHT_OPERATOR) và đồng bộ sang Sàn qua RabbitMQ
+    @PatchMapping("/flights/{flightNumber}/seats/{seatNumber}/status")
+    public Map<String, Object> updateSeatStatus(
+            @PathVariable String flightNumber,
+            @PathVariable String seatNumber,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest http) {
+        String status = body == null ? null : body.get("status");
+        return seatService.updateSeatStatus(flightNumber, date, seatNumber, status, actorOf(http));
     }
 
     // Nhật ký thao tác admin gần nhất (tối đa 200 dòng)

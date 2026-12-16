@@ -5,6 +5,13 @@ import { formatDateTime, formatMoney } from '../../utils/formatters';
 
 const PAGE_SIZE = 20;
 
+const toIsoDate = (d) => d.toLocaleDateString('sv-SE');
+const addDaysIso = (days) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return toIsoDate(d);
+};
+
 // Lịch bay do hãng quản lý (đồng bộ từ airline-api).
 // SÀN bán vé quyết định GIÁ BÁN LẺ (cấu hình % điều chỉnh hoặc đặt giá riêng từng chuyến) + PHÍ + THUẾ VAT.
 export default function FlightsPage({ flights, airports, onRefresh, onViewSeats, notify }) {
@@ -21,12 +28,61 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
   const [savingPolicy, setSavingPolicy] = useState(false);
 
   const [search, setSearch] = useState('');
+  const [fromFilter, setFromFilter] = useState('');
+  const [toFilter, setToFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [dateFilter, setDateFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState('ALL'); // ALL | TODAY | TOMORROW | NEXT_7 | CUSTOM
+  const [priceTypeFilter, setPriceTypeFilter] = useState('ALL'); // ALL | CUSTOM | AUTO
+  const [seatFilter, setSeatFilter] = useState('ALL'); // ALL | LOW | SOLD_OUT | HAS_BUSINESS
   const [hidePast, setHidePast] = useState(true);
   const [page, setPage] = useState(1);
 
   const airportMap = useMemo(() => Object.fromEntries(airports.map((a) => [a.id, a])), [airports]);
+
+  const applyDatePreset = (preset) => {
+    setDatePreset(preset);
+    if (preset === 'ALL') {
+      setDateFrom('');
+      setDateTo('');
+    } else if (preset === 'TODAY') {
+      const today = addDaysIso(0);
+      setDateFrom(today);
+      setDateTo(today);
+    } else if (preset === 'TOMORROW') {
+      const tmr = addDaysIso(1);
+      setDateFrom(tmr);
+      setDateTo(tmr);
+    } else if (preset === 'NEXT_7') {
+      setDateFrom(addDaysIso(0));
+      setDateTo(addDaysIso(6));
+    }
+  };
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    Boolean(fromFilter) ||
+    Boolean(toFilter) ||
+    statusFilter !== 'ALL' ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
+    priceTypeFilter !== 'ALL' ||
+    seatFilter !== 'ALL' ||
+    !hidePast;
+
+  const resetAllFilters = () => {
+    setSearch('');
+    setFromFilter('');
+    setToFilter('');
+    setStatusFilter('ALL');
+    setDateFrom('');
+    setDateTo('');
+    setDatePreset('ALL');
+    setPriceTypeFilter('ALL');
+    setSeatFilter('ALL');
+    setHidePast(true);
+  };
 
   const filteredFlights = useMemo(() => {
     const now = Date.now();
@@ -35,6 +91,8 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
       .filter((f) => {
         const dep = airportMap[f.departureAirportId]?.code || f.departureAirportCode || '';
         const arr = airportMap[f.arrivalAirportId]?.code || f.arrivalAirportCode || '';
+        const depDate = (f.departureTime || '').slice(0, 10);
+
         const matchesSearch =
           !q ||
           f.flightNumber?.toLowerCase().includes(q) ||
@@ -42,13 +100,50 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
           f.aircraftCode?.toLowerCase().includes(q) ||
           `${dep}-${arr}`.toLowerCase().includes(q) ||
           `${dep} ${arr}`.toLowerCase().includes(q);
+        const matchesFrom = !fromFilter || dep === fromFilter;
+        const matchesTo = !toFilter || arr === toFilter;
         const matchesStatus = statusFilter === 'ALL' || f.status === statusFilter;
-        const matchesDate = !dateFilter || (f.departureTime || '').startsWith(dateFilter);
+        const matchesDateFrom = !dateFrom || (depDate && depDate >= dateFrom);
+        const matchesDateTo = !dateTo || (depDate && depDate <= dateTo);
+        const matchesPriceType =
+          priceTypeFilter === 'ALL' ||
+          (priceTypeFilter === 'CUSTOM' && f.platformPrice != null) ||
+          (priceTypeFilter === 'AUTO' && f.platformPrice == null);
+        const avail = f.availableSeats ?? null;
+        const availBiz = f.availableBusinessSeats ?? null;
+        const matchesSeat =
+          seatFilter === 'ALL' ||
+          (seatFilter === 'LOW' && avail != null && avail > 0 && avail <= 10) ||
+          (seatFilter === 'SOLD_OUT' && avail === 0) ||
+          (seatFilter === 'HAS_BUSINESS' && availBiz != null && availBiz > 0);
         const matchesTime = !hidePast || !f.departureTime || new Date(f.departureTime).getTime() >= now;
-        return matchesSearch && matchesStatus && matchesDate && matchesTime;
+
+        return (
+          matchesSearch &&
+          matchesFrom &&
+          matchesTo &&
+          matchesStatus &&
+          matchesDateFrom &&
+          matchesDateTo &&
+          matchesPriceType &&
+          matchesSeat &&
+          matchesTime
+        );
       })
       .sort((a, b) => new Date(a.departureTime || 0) - new Date(b.departureTime || 0));
-  }, [flights, airportMap, search, statusFilter, dateFilter, hidePast]);
+  }, [
+    flights,
+    airportMap,
+    search,
+    fromFilter,
+    toFilter,
+    statusFilter,
+    dateFrom,
+    dateTo,
+    priceTypeFilter,
+    seatFilter,
+    hidePast,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredFlights.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -56,7 +151,7 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, dateFilter, hidePast]);
+  }, [search, fromFilter, toFilter, statusFilter, dateFrom, dateTo, priceTypeFilter, seatFilter, hidePast]);
 
   const loadSyncInfo = async () => {
     try {
@@ -100,6 +195,11 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
 
   const handleSavePolicy = async (e) => {
     e.preventDefault();
+    const markup = Number(policy.markupPercent);
+    if (!Number.isFinite(markup) || markup <= 0 || markup > 100) {
+      notify('error', 'Biên độ giá sàn phải lớn hơn 0% và tối đa 100% để giá bán sàn cao hơn giá gốc hãng.');
+      return;
+    }
     setSavingPolicy(true);
     try {
       const updated = await pricingApi.updatePolicy({
@@ -126,11 +226,10 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
   };
 
   const handleSetPlatformPrice = async (flight) => {
+    const airlineBase = Number(flight.airlineBaseFare || flight.price || 0);
     const currentVal = flight.platformPrice != null ? String(flight.platformPrice) : String(flight.price || '');
     const input = window.prompt(
-      `Đặt giá bán sàn (chưa gồm phí + thuế) cho ${flight.flightNumber} (Giá gốc hãng: ${formatMoney(
-        Number(flight.airlineBaseFare || flight.price || 0)
-      )}).\nĐể trống rồi bấm OK để quay về tính tự động theo % sàn:`,
+      `Đặt giá bán sàn (chưa gồm phí + thuế) cho ${flight.flightNumber} (Giá gốc hãng: ${formatMoney(airlineBase)}).\nGiá bán sàn bắt buộc phải LỚN HƠN giá gốc hãng.\nĐể trống rồi bấm OK để quay về tính tự động theo % sàn:`,
       currentVal
     );
     if (input === null) return;
@@ -138,6 +237,10 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
     const nextPrice = trimmed === '' ? null : Number(trimmed);
     if (nextPrice !== null && (!Number.isFinite(nextPrice) || nextPrice < 1000)) {
       notify('error', 'Giá bán sàn phải là số hợp lệ từ 1.000 VND trở lên.');
+      return;
+    }
+    if (nextPrice !== null && nextPrice <= airlineBase) {
+      notify('error', `Giá bán sàn phải lớn hơn giá gốc của hãng (${formatMoney(airlineBase)})!`);
       return;
     }
     try {
@@ -212,7 +315,7 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
             <input
               type="number"
               step="0.5"
-              min="-20"
+              min="0.5"
               max="100"
               value={policy.markupPercent}
               onChange={(e) => setPolicy({ ...policy, markupPercent: e.target.value })}
@@ -268,38 +371,124 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
       </form>
 
       {/* Thanh công cụ & Bộ lọc */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Tìm số hiệu, tàu bay, chặng (SGN-HAN)..."
-          className="adm-input w-72"
-        />
-        <input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} className="adm-input" />
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="adm-input">
-          <option value="ALL">Tất cả trạng thái</option>
-          <option value="SCHEDULED">Đúng giờ</option>
-          <option value="DELAYED">Hoãn</option>
-          <option value="CANCELLED">Đã hủy</option>
-        </select>
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm">
+      <div className="adm-card space-y-3 p-4">
+        {/* Hàng 1: Chọn nhanh thời gian + Khoảng ngày */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'ALL', label: 'Tất cả ngày' },
+              { id: 'TODAY', label: 'Hôm nay' },
+              { id: 'TOMORROW', label: 'Ngày mai' },
+              { id: 'NEXT_7', label: '7 ngày tới' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => applyDatePreset(p.id)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  datePreset === p.id
+                    ? 'border-vj-red bg-vj-red text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <span className="font-semibold">Từ ngày</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setDatePreset('CUSTOM');
+              }}
+              className="adm-input py-1.5 text-xs"
+            />
+            <span className="font-semibold">đến</span>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setDatePreset('CUSTOM');
+              }}
+              className="adm-input py-1.5 text-xs"
+            />
+          </div>
+        </div>
+
+        {/* Hàng 2: Tìm kiếm + Tuyến bay + Loại giá + Tình trạng ghế + Trạng thái */}
+        <div className="flex flex-wrap items-center gap-2">
           <input
-            type="checkbox"
-            checked={hidePast}
-            onChange={(e) => setHidePast(e.target.checked)}
-            className="h-3.5 w-3.5 accent-vj-red"
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm số hiệu, tàu bay, chặng..."
+            className="adm-input w-52 max-w-full"
           />
-          Ẩn chuyến đã khởi hành
-        </label>
-        {dateFilter && (
-          <button type="button" onClick={() => setDateFilter('')} className="text-xs font-semibold text-vj-red hover:underline">
-            Xóa lọc ngày
-          </button>
-        )}
-        <span className="ml-auto text-xs text-slate-500">
-          <strong className="text-slate-800">{filteredFlights.length}</strong> chuyến
-        </span>
+          <select value={fromFilter} onChange={(e) => setFromFilter(e.target.value)} className="adm-input">
+            <option value="">Sân bay đi: Tất cả</option>
+            {airports.map((a) => (
+              <option key={a.id} value={a.code}>
+                Đi: {a.code} ({a.city})
+              </option>
+            ))}
+          </select>
+          <select value={toFilter} onChange={(e) => setToFilter(e.target.value)} className="adm-input">
+            <option value="">Sân bay đến: Tất cả</option>
+            {airports.map((a) => (
+              <option key={a.id} value={a.code}>
+                Đến: {a.code} ({a.city})
+              </option>
+            ))}
+          </select>
+          <select
+            value={priceTypeFilter}
+            onChange={(e) => setPriceTypeFilter(e.target.value)}
+            className="adm-input"
+          >
+            <option value="ALL">Loại giá: Tất cả</option>
+            <option value="CUSTOM">Giá sàn đặt riêng</option>
+            <option value="AUTO">Tính theo % chung</option>
+          </select>
+          <select value={seatFilter} onChange={(e) => setSeatFilter(e.target.value)} className="adm-input">
+            <option value="ALL">Tình trạng ghế: Tất cả</option>
+            <option value="LOW">Sắp hết ghế (≤ 10)</option>
+            <option value="SOLD_OUT">Hết ghế (0)</option>
+            <option value="HAS_BUSINESS">Còn hạng Thương gia</option>
+          </select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="adm-input">
+            <option value="ALL">Trạng thái: Tất cả</option>
+            <option value="SCHEDULED">Đúng giờ</option>
+            <option value="DELAYED">Hoãn</option>
+            <option value="CANCELLED">Đã hủy</option>
+          </select>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm">
+            <input
+              type="checkbox"
+              checked={hidePast}
+              onChange={(e) => setHidePast(e.target.checked)}
+              className="h-3.5 w-3.5 accent-vj-red"
+            />
+            Ẩn chuyến đã khởi hành
+          </label>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-xs font-semibold text-vj-red hover:underline"
+            >
+              ✕ Xóa bộ lọc
+            </button>
+          )}
+          <span className="ml-auto text-xs text-slate-500">
+            <strong className="text-slate-800">{filteredFlights.length}</strong> chuyến
+          </span>
+        </div>
       </div>
 
       {/* Bảng chuyến bay */}

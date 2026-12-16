@@ -47,13 +47,12 @@ export const authApi = {
 export const userApi = {
   getAll: () => api.get('/users').then((res) => res.data),
   getById: (id) => api.get(`/users/${id}`).then((res) => res.data),
+  create: (data) => api.post('/users', data).then((res) => res.data),
+  updateStatus: (id, status) => api.patch(`/users/${id}/status`, { status }).then((res) => res.data),
 };
 
 export const airportApi = {
   getAll: () => api.get('/airports').then((res) => res.data),
-  create: (data) => api.post('/airports', data).then((res) => res.data),
-  update: (id, data) => api.put(`/airports/${id}`, data).then((res) => res.data),
-  remove: (id) => api.delete(`/airports/${id}`),
 };
 
 export const flightApi = {
@@ -70,11 +69,10 @@ export const flightApi = {
     api.patch(`/flights/${id}/price`, { platformPrice }).then((res) => res.data),
   getSeats: (flightId) => api.get(`/flights/${flightId}/seats`).then((res) => res.data),
   // Giữ chỗ 10 phút chờ thanh toán & kiểm tra trạng thái giữ chỗ
+  // Lưu ý: Thay đổi trạng thái ghế trực tiếp do Hãng bay quản lý ở /airline (Gateway chặn PATCH /api/flights/seats/{id}/status)
   holdSeat: (seatId) => api.post(`/flights/seats/${seatId}/hold`).then((res) => res.data),
   getSeatHold: (seatId) => api.get(`/flights/seats/${seatId}/hold`).then((res) => res.data),
   releaseSeat: (seatId) => api.delete(`/flights/seats/${seatId}/hold`),
-  updateSeatStatus: (seatId, status) =>
-    api.patch(`/flights/seats/${seatId}/status`, { status }).then((res) => res.data),
 };
 
 export const pricingApi = {
@@ -97,7 +95,12 @@ export const bookingApi = {
   getById: (id) => api.get(`/bookings/${id}`).then((res) => res.data),
   getByUser: (userId) => api.get(`/bookings/user/${userId}`).then((res) => res.data),
   getByCode: (code) => api.get(`/bookings/code/${encodeURIComponent(code)}`).then((res) => res.data),
-  cancel: (id) => api.put(`/bookings/${id}/cancel`).then((res) => res.data),
+  cancel: (id, reason) =>
+    api.put(`/bookings/${id}/cancel`, reason ? { reason } : undefined).then((res) => res.data),
+  approveRefund: (id, refundReference) =>
+    api
+      .post(`/bookings/${id}/approve-refund`, refundReference ? { refundReference } : undefined)
+      .then((res) => res.data),
 };
 
 export const notificationApi = {
