@@ -34,7 +34,7 @@ spring:
         - id: booking-service
           uri: lb://booking-service
           predicates:
-            - Path=/api/bookings/**
+            - Path=/api/bookings/**, /api/vouchers/**
 
 eureka:
   instance:

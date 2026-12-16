@@ -53,15 +53,18 @@ public class BookingService {
     private final PassengerRepository passengerRepository;
     private final FlightClient flightClient;
     private final BookingEventPublisher eventPublisher;
+    private final VoucherService voucherService;
 
     public BookingService(BookingRepository repository,
                           PassengerRepository passengerRepository,
                           FlightClient flightClient,
-                          BookingEventPublisher eventPublisher) {
+                          BookingEventPublisher eventPublisher,
+                          VoucherService voucherService) {
         this.repository = repository;
         this.passengerRepository = passengerRepository;
         this.flightClient = flightClient;
         this.eventPublisher = eventPublisher;
+        this.voucherService = voucherService;
     }
 
     public List<BookingDTO> getAll(String role) {
@@ -188,7 +191,8 @@ public class BookingService {
 
         // Lưu đơn PENDING_PAYMENT kèm thời hạn giữ chỗ 10 phút và bảng kê giá + phí + thuế của sàn
         try {
-            PriceBreakdown breakdown = calculateBreakdown(flight, request);
+            BreakdownWithVoucher result = calculateBreakdownInternal(flight, request, userId, true);
+            PriceBreakdown breakdown = result.breakdown();
             Booking booking = new Booking();
             booking.setBookingCode(generateCode());
             booking.setUserId(userId);
@@ -204,6 +208,8 @@ public class BookingService {
             booking.setAirportFeeAmount(breakdown.airportFeeAmount());
             booking.setTaxAmount(breakdown.taxAmount());
             booking.setServicesAmount(breakdown.servicesAmount());
+            booking.setVoucherCode(breakdown.voucherCode());
+            booking.setDiscountAmount(breakdown.discountAmount());
             booking.setContactEmail(request.getContactEmail());
             booking.setContactPhone(request.getContactPhone());
             booking.setTotalPrice(breakdown.totalPrice());
@@ -211,6 +217,14 @@ public class BookingService {
             booking.setHoldExpiresAt(earliestExpiry);
             booking.setExchangeEligible(false);
             booking = repository.save(booking);
+
+            if (result.appliedVoucher() != null) {
+                voucherService.recordUsage(
+                        result.appliedVoucher().voucher(),
+                        userId,
+                        booking.getId(),
+                        result.appliedVoucher().discountAmount());
+            }
 
             List<Passenger> passengers = new ArrayList<>();
             for (PassengerRequest p : request.getPassengers()) {
@@ -339,6 +353,7 @@ public class BookingService {
         booking.setStatus("EXPIRED");
         booking.setCancelReason("Hết thời gian giữ chỗ 10 phút chưa thanh toán");
         repository.save(booking);
+        voucherService.releaseForBooking(booking.getId());
         releaseHeldSeats(passengers.stream().map(Passenger::getSeatId).filter(Objects::nonNull).toList(), booking.getUserId());
         eventPublisher.publish("BOOKING_EXPIRED", booking.getUserId(), booking.getBookingCode(),
                 "Đơn giữ chỗ " + booking.getBookingCode() + " (chuyến " + booking.getFlightNumber()
@@ -552,6 +567,7 @@ public class BookingService {
             booking.setStatus("CANCELLED");
             booking.setRefundAmount(BigDecimal.ZERO);
             repository.save(booking);
+            voucherService.releaseForBooking(booking.getId());
             releaseHeldSeats(seatIds, booking.getUserId());
             eventPublisher.publish("BOOKING_CANCELLED", booking.getUserId(), booking.getBookingCode(),
                     "Đơn giữ chỗ " + booking.getBookingCode() + " đã được hủy (" + normalizedReason + ").");
@@ -690,21 +706,38 @@ public class BookingService {
         } catch (FeignException.NotFound e) {
             throw new BadRequestException("Chuyến bay không tồn tại!");
         }
-        return calculateBreakdown(flight, request);
+        return calculateBreakdownInternal(flight, request, null, false).breakdown();
     }
 
-    // Tổng tiền do SÀN quyết định = Giá vé sàn theo hạng (đã giảm nếu có mã) + Phí dịch vụ/quản trị + Phí sân bay + Thuế VAT + Dịch vụ thêm
-    private PriceBreakdown calculateBreakdown(FlightInfo flight, BookingRequest request) {
+    private record BreakdownWithVoucher(PriceBreakdown breakdown, VoucherService.AppliedVoucher appliedVoucher) {}
+
+    // Tổng tiền do SÀN quyết định = Giá vé sàn theo hạng (đã giảm nếu có voucher) + Phí dịch vụ/quản trị + Phí sân bay + Thuế VAT + Dịch vụ thêm
+    private BreakdownWithVoucher calculateBreakdownInternal(FlightInfo flight, BookingRequest request, Long userId, boolean strictVoucher) {
         PricingPolicyInfo policy = fetchPricingPolicy();
         int passengers = (request.getPassengers() == null || request.getPassengers().isEmpty())
                 ? 1
                 : request.getPassengers().size();
-        double discount = request.getPromoCode() != null && !request.getPromoCode().isBlank() ? 0.1 : 0;
         String fareClass = request.getFareClass().toLowerCase();
         double multiplier = FARE_MULTIPLIER.get(fareClass);
 
         BigDecimal unitFare = flight.getPrice() != null ? flight.getPrice() : BigDecimal.ZERO;
-        long baseTicket = Math.round(unitFare.doubleValue() * multiplier * (1 - discount)) * passengers;
+        long rawBaseTicket = Math.round(unitFare.doubleValue() * multiplier) * passengers;
+
+        VoucherService.AppliedVoucher appliedVoucher = null;
+        long discountAmount = 0L;
+        String voucherCode = null;
+        if (request.getPromoCode() != null && !request.getPromoCode().isBlank()) {
+            try {
+                appliedVoucher = voucherService.checkAndCalculate(request.getPromoCode(), userId, BigDecimal.valueOf(rawBaseTicket));
+                discountAmount = appliedVoucher.discountAmount().longValue();
+                voucherCode = appliedVoucher.voucher().getCode();
+            } catch (BadRequestException e) {
+                if (strictVoucher) {
+                    throw e;
+                }
+            }
+        }
+        long baseTicket = Math.max(0L, rawBaseTicket - discountAmount);
 
         long serviceFeePerPax = (policy.getPlatformServiceFee() == null ? 0L : policy.getPlatformServiceFee().longValue())
                 + (policy.getAdminFee() == null ? 0L : policy.getAdminFee().longValue());
@@ -717,17 +750,20 @@ public class BookingService {
         long services = request.getServicesAmount() == null ? 0L : Math.max(0L, request.getServicesAmount());
         long grandTotal = baseTicket + totalServiceFee + totalAirportFee + tax + services;
 
-        return new PriceBreakdown(
+        PriceBreakdown breakdown = new PriceBreakdown(
                 unitFare,
                 fareClass,
                 passengers,
                 BigDecimal.valueOf(baseTicket),
+                voucherCode,
+                BigDecimal.valueOf(discountAmount),
                 BigDecimal.valueOf(totalServiceFee),
                 BigDecimal.valueOf(totalAirportFee),
                 vatRate,
                 BigDecimal.valueOf(tax),
                 BigDecimal.valueOf(services),
                 BigDecimal.valueOf(grandTotal));
+        return new BreakdownWithVoucher(breakdown, appliedVoucher);
     }
 
     private PricingPolicyInfo fetchPricingPolicy() {

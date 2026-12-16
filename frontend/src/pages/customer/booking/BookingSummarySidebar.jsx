@@ -11,7 +11,17 @@ export default function BookingSummarySidebar({
   selectedFlight,
   selectedFare,
   tripSubtotalVnd,
+  rawBaseFareVnd,
   baseFareVnd,
+  voucherDiscountVnd,
+  appliedVoucher,
+  voucherInput,
+  onVoucherInputChange,
+  onApplyVoucher,
+  onRemoveVoucher,
+  voucherError,
+  voucherLoading,
+  activeVouchers,
   taxFeeVnd,
   servicesVnd,
   insuranceVnd,
@@ -70,9 +80,82 @@ export default function BookingSummarySidebar({
           <div className="rounded-lg bg-slate-50 border border-slate-100 px-3.5 py-2.5 flex items-center justify-between text-xs sm:text-sm">
             <span className="font-bold text-slate-700">Giá vé</span>
             <span className="font-extrabold text-slate-900">
-              {selectedFlight ? formatPrice(baseFareVnd) : '0 VND'}
+              {selectedFlight ? formatPrice(rawBaseFareVnd ?? baseFareVnd) : '0 VND'}
             </span>
           </div>
+
+          {voucherDiscountVnd > 0 && (
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 flex items-center justify-between text-xs sm:text-sm">
+              <span className="font-bold text-emerald-700">
+                Voucher ({appliedVoucher?.code})
+              </span>
+              <span className="font-extrabold text-emerald-700">
+                -{formatPrice(voucherDiscountVnd)}
+              </span>
+            </div>
+          )}
+
+          {/* Ô nhập & chọn nhanh Voucher sàn */}
+          {onApplyVoucher && (
+            <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                <span>🎟️ Mã giảm giá (Voucher sàn)</span>
+                {appliedVoucher?.valid && (
+                  <button
+                    type="button"
+                    onClick={onRemoveVoucher}
+                    className="text-[11px] font-semibold text-red-600 hover:underline"
+                  >
+                    Bỏ mã
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={voucherInput || ''}
+                  onChange={(e) => onVoucherInputChange(e.target.value.toUpperCase())}
+                  placeholder="Nhập mã (VD: VIVU10)"
+                  className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono uppercase focus:border-vj-red focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={voucherLoading || !selectedFlight}
+                  onClick={() => onApplyVoucher()}
+                  className="shrink-0 rounded-md bg-vj-red px-3 py-1.5 text-xs font-bold text-white hover:bg-vj-redDark disabled:opacity-50"
+                >
+                  {voucherLoading ? '...' : 'Áp dụng'}
+                </button>
+              </div>
+              {voucherError && (
+                <div className="text-[11px] font-medium text-red-600">{voucherError}</div>
+              )}
+              {appliedVoucher?.valid && (
+                <div className="text-[11px] font-semibold text-emerald-700">
+                  ✓ {appliedVoucher.message}
+                </div>
+              )}
+              {Array.isArray(activeVouchers) && activeVouchers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {activeVouchers.slice(0, 4).map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => onApplyVoucher(v.code)}
+                      title={v.description}
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold transition ${
+                        appliedVoucher?.code === v.code
+                          ? 'border-emerald-500 bg-emerald-100 text-emerald-800'
+                          : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-100'
+                      }`}
+                    >
+                      {v.code}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="rounded-lg bg-slate-50 border border-slate-100 px-3.5 py-2.5 flex items-center justify-between text-xs sm:text-sm">
             <span className="font-bold text-slate-700">Thuế, phí</span>

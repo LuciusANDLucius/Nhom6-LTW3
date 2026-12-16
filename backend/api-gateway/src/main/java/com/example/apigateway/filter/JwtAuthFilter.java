@@ -51,6 +51,21 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                 .build();
 
         if (HttpMethod.OPTIONS.equals(method) || isPublic(method, path)) {
+            if (HttpMethod.POST.equals(method) && path.equals("/api/vouchers/validate")) {
+                String optHeader = request.getHeaders().getFirst("Authorization");
+                if (optHeader != null && optHeader.startsWith("Bearer ")) {
+                    try {
+                        Claims optClaims = Jwts.parser().verifyWith(key).build()
+                                .parseSignedClaims(optHeader.substring(7)).getPayload();
+                        ServerHttpRequest optAuthed = clean.mutate()
+                                .header("X-User-Id", optClaims.getSubject())
+                                .header("X-User-Role", optClaims.get("role", String.class))
+                                .build();
+                        return chain.filter(exchange.mutate().request(optAuthed).build());
+                    } catch (JwtException | IllegalArgumentException ignored) {
+                    }
+                }
+            }
             return chain.filter(exchange.mutate().request(clean).build());
         }
 
@@ -98,6 +113,12 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
         if (HttpMethod.POST.equals(method) && path.equals("/api/bookings/quote")) {
             return true;   // báo giá chi tiết vé + phí + thuế trước khi đặt
         }
+        if (HttpMethod.GET.equals(method) && path.equals("/api/vouchers/active")) {
+            return true;   // danh sách voucher đang hoạt động của sàn
+        }
+        if (HttpMethod.POST.equals(method) && path.equals("/api/vouchers/validate")) {
+            return true;   // kiểm tra mã voucher trước khi đặt (gắn X-User-Id nếu có token)
+        }
         // Kiểm tra trạng thái giữ ghế 10p cần JWT để xác định chính chủ (X-User-Id)
         if (path.matches("/api/flights/seats/\\d+/hold")) {
             return false;
@@ -140,6 +161,9 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                     || HttpMethod.PATCH.equals(method) || HttpMethod.DELETE.equals(method)) {
                 return true;
             }
+        }
+        if (path.startsWith("/api/vouchers")) {
+            return true; // đến đây thì không phải /active hoặc /validate -> thao tác quản trị voucher chỉ ADMIN
         }
         if (HttpMethod.POST.equals(method) && path.matches("/api/bookings/\\d+/approve-refund")) {
             return true;

@@ -114,3 +114,15 @@ export const priceCompareApi = {
   compare: (from, to, date) =>
     api.get('/price-compare', { params: { from, to, date } }).then((res) => res.data),
 };
+
+// Voucher / mã giảm giá của sàn (booking-service)
+export const voucherApi = {
+  getActive: () => api.get('/vouchers/active').then((res) => res.data),
+  validate: (code, orderAmount) =>
+    api.post('/vouchers/validate', { code, orderAmount }).then((res) => res.data),
+  getAll: () => api.get('/vouchers').then((res) => res.data),
+  create: (data) => api.post('/vouchers', data).then((res) => res.data),
+  update: (id, data) => api.put(`/vouchers/${id}`, data).then((res) => res.data),
+  toggle: (id) => api.patch(`/vouchers/${id}/toggle`).then((res) => res.data),
+  remove: (id) => api.delete(`/vouchers/${id}`),
+};

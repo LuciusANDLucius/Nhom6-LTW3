@@ -25,6 +25,8 @@ public class BookingDTO {
     private BigDecimal airportFeeAmount;
     private BigDecimal taxAmount;
     private BigDecimal servicesAmount;
+    private String voucherCode;
+    private BigDecimal discountAmount;
     private String contactEmail;
     private String contactPhone;
     private BigDecimal totalPrice;
@@ -65,6 +67,8 @@ public class BookingDTO {
         dto.airportFeeAmount = b.getAirportFeeAmount();
         dto.taxAmount = b.getTaxAmount();
         dto.servicesAmount = b.getServicesAmount();
+        dto.voucherCode = b.getVoucherCode();
+        dto.discountAmount = b.getDiscountAmount() != null ? b.getDiscountAmount() : BigDecimal.ZERO;
         dto.contactEmail = b.getContactEmail();
         dto.contactPhone = b.getContactPhone();
         dto.totalPrice = b.getTotalPrice();
@@ -110,6 +114,8 @@ public class BookingDTO {
     public BigDecimal getAirportFeeAmount() { return airportFeeAmount; }
     public BigDecimal getTaxAmount() { return taxAmount; }
     public BigDecimal getServicesAmount() { return servicesAmount; }
+    public String getVoucherCode() { return voucherCode; }
+    public BigDecimal getDiscountAmount() { return discountAmount; }
     public String getContactEmail() { return contactEmail; }
     public String getContactPhone() { return contactPhone; }
     public BigDecimal getTotalPrice() { return totalPrice; }

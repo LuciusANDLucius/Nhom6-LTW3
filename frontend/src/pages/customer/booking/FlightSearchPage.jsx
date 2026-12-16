@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { bookingApi, flightApi, getErrorMessage } from '../../../api/client';
+import { bookingApi, flightApi, getErrorMessage, voucherApi } from '../../../api/client';
 import { VIET_FARE_CLASSES } from '../../../data/bookingConstants';
 import { getDemoMinPrice } from '../../../data/vietjetData';
 import { useLanguage } from '../../../i18n/LanguageContext';
@@ -78,11 +78,18 @@ export default function FlightSearchPage({
   const [seatError, setSeatError] = useState('');
   const [needLogin, setNeedLogin] = useState(false);
 
+  // Voucher sàn (từ booking-service)
+  const [activeVouchers, setActiveVouchers] = useState([]);
+  const [voucherInput, setVoucherInput] = useState(() => searchParams.promoCode || '');
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [voucherError, setVoucherError] = useState('');
+  const [voucherLoading, setVoucherLoading] = useState(false);
+
   const fromAirport = airports.find((a) => a.code === searchParams.from);
   const toAirport = airports.find((a) => a.code === searchParams.to);
   const searchedPassengers = searchParams.adults + searchParams.children + searchParams.infants;
   const passengerCount = 1;
-  const promoDiscount = searchParams.promoCode ? 0.1 : 0;
+  const promoDiscount = 0;
   const cheapestFlightId = (results || []).reduce(
     (best, f) => (best === null || f.basePrice < best.basePrice ? f : best),
     null
@@ -224,14 +231,83 @@ export default function FlightSearchPage({
     }
   }, [user]);
 
-  const baseFareVnd =
+  const rawBaseFareVnd =
     selectedFlight && selectedFare
-      ? Math.round(selectedFlight.basePrice * selectedFare.multiplier * (1 - promoDiscount)) *
-        passengerCount
+      ? Math.round(selectedFlight.basePrice * selectedFare.multiplier) * passengerCount
       : 0;
+  const voucherDiscountVnd =
+    selectedFlight && appliedVoucher?.valid ? Number(appliedVoucher.discountAmount || 0) : 0;
+  const baseFareVnd = Math.max(0, rawBaseFareVnd - voucherDiscountVnd);
   const taxFeeVnd = selectedFlight
     ? Math.round(baseFareVnd * 0.25 + 450000 * passengerCount)
     : 0;
+
+  useEffect(() => {
+    voucherApi
+      .getActive()
+      .then((list) => setActiveVouchers(Array.isArray(list) ? list : []))
+      .catch(() => setActiveVouchers([]));
+  }, []);
+
+  const handleApplyVoucher = async (codeOverride) => {
+    const code = String(codeOverride !== undefined ? codeOverride : voucherInput).trim().toUpperCase();
+    setVoucherError('');
+    if (!code) {
+      setAppliedVoucher(null);
+      return;
+    }
+    if (!selectedFlight || !selectedFare) {
+      setVoucherInput(code);
+      setVoucherError('Vui lòng chọn chuyến bay và hạng vé trước khi áp dụng mã.');
+      return;
+    }
+    setVoucherInput(code);
+    setVoucherLoading(true);
+    try {
+      const res = await voucherApi.validate(code, rawBaseFareVnd);
+      if (res?.valid) {
+        setAppliedVoucher(res);
+        setVoucherError('');
+      } else {
+        setAppliedVoucher(null);
+        setVoucherError(res?.message || 'Mã voucher không hợp lệ.');
+      }
+    } catch (err) {
+      setAppliedVoucher(null);
+      setVoucherError(getErrorMessage(err));
+    } finally {
+      setVoucherLoading(false);
+    }
+  };
+
+  const handleRemoveVoucher = () => {
+    setVoucherInput('');
+    setAppliedVoucher(null);
+    setVoucherError('');
+  };
+
+  useEffect(() => {
+    const codeToCheck = appliedVoucher?.code || (searchParams.promoCode || '').trim().toUpperCase();
+    if (!codeToCheck || !selectedFlight || !selectedFare) return;
+    let active = true;
+    voucherApi
+      .validate(codeToCheck, rawBaseFareVnd)
+      .then((res) => {
+        if (!active) return;
+        if (res?.valid) {
+          setAppliedVoucher(res);
+          setVoucherInput(res.code);
+          setVoucherError('');
+        } else {
+          setAppliedVoucher(null);
+          setVoucherError(res?.message || '');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [rawBaseFareVnd, selectedFlight?.id, selectedFare?.id, user?.id]);
   const seatVnd = (selectedSeat?.price || 0) * passengerCount;
   const baggageVnd = (selectedBaggage?.price || 0) * passengerCount;
   const extrasVnd =
@@ -347,7 +423,7 @@ export default function FlightSearchPage({
       const created = await bookingApi.create({
         flightId: selectedFlight.id,
         fareClass: selectedFare.id,
-        promoCode: searchParams.promoCode || '',
+        promoCode: appliedVoucher?.valid ? appliedVoucher.code : '',
         servicesAmount: servicesVnd + insuranceVnd,
         contactEmail: passenger.email.trim(),
         contactPhone: passenger.phone.trim(),
@@ -637,7 +713,17 @@ export default function FlightSearchPage({
             selectedFlight={selectedFlight}
             selectedFare={selectedFare}
             tripSubtotalVnd={tripSubtotalVnd}
+            rawBaseFareVnd={rawBaseFareVnd}
             baseFareVnd={baseFareVnd}
+            voucherDiscountVnd={voucherDiscountVnd}
+            appliedVoucher={appliedVoucher}
+            voucherInput={voucherInput}
+            onVoucherInputChange={setVoucherInput}
+            onApplyVoucher={handleApplyVoucher}
+            onRemoveVoucher={handleRemoveVoucher}
+            voucherError={voucherError}
+            voucherLoading={voucherLoading}
+            activeVouchers={activeVouchers}
             taxFeeVnd={taxFeeVnd}
             servicesVnd={servicesVnd}
             insuranceVnd={insuranceVnd}

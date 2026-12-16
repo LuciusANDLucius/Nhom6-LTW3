@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     airport_fee_amount           DECIMAL(12,0),            -- phí sân bay & soi chiếu an ninh
     tax_amount                   DECIMAL(12,0),            -- thuế VAT
     services_amount              DECIMAL(12,0) NOT NULL DEFAULT 0,
+    voucher_code                 VARCHAR(30)   NULL,
+    discount_amount              DECIMAL(12,0) NOT NULL DEFAULT 0,
     contact_email                VARCHAR(100),
     contact_phone                VARCHAR(20),
     total_price                  DECIMAL(12,0) NOT NULL,
@@ -48,5 +50,34 @@ CREATE TABLE IF NOT EXISTS passengers (
     id_number   VARCHAR(20)  NOT NULL,     -- CCCD hoặc passport
     seat_id     BIGINT       NULL,         -- id ghế từ flight-service (NULL nếu khách chọn ghế lúc Check-in)
     seat_number VARCHAR(10)  NULL,
+    FOREIGN KEY (booking_id) REFERENCES bookings(id)
+);
+
+CREATE TABLE IF NOT EXISTS vouchers (
+    id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code                VARCHAR(30)   NOT NULL UNIQUE,       -- VD: VIVU10, VIVU0DONG
+    description         VARCHAR(255),
+    discount_type       VARCHAR(20)   NOT NULL,              -- PERCENT | FIXED
+    discount_value      DECIMAL(12,0) NOT NULL,              -- % giảm hoặc số tiền VND
+    max_discount_amount DECIMAL(12,0) NULL,                  -- Trần giảm tối đa (cho PERCENT)
+    min_order_amount    DECIMAL(12,0) NOT NULL DEFAULT 0,    -- Giá trị đơn tối thiểu
+    usage_limit         INT           NULL,                  -- Tổng lượt toàn sàn (NULL = không giới hạn)
+    used_count          INT           NOT NULL DEFAULT 0,
+    per_user_limit      INT           NOT NULL DEFAULT 1,    -- Số lượt tối đa mỗi user
+    start_at            DATETIME      NOT NULL,
+    end_at              DATETIME      NOT NULL,
+    active              BIT(1)        NOT NULL DEFAULT 1,
+    created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS voucher_usages (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    voucher_id      BIGINT        NOT NULL,
+    user_id         BIGINT        NOT NULL,
+    booking_id      BIGINT        NOT NULL UNIQUE,
+    discount_amount DECIMAL(12,0) NOT NULL,
+    status          VARCHAR(20)   NOT NULL DEFAULT 'USED',   -- USED | RELEASED
+    used_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (voucher_id) REFERENCES vouchers(id),
     FOREIGN KEY (booking_id) REFERENCES bookings(id)
 );

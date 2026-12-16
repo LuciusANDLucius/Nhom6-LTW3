@@ -1,21 +1,40 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { bookingApi, getErrorMessage } from '../../api/client';
+import {
+  IconCancel,
+  IconCheckCircle,
+  IconClock,
+  IconClose,
+  IconEye,
+  IconMoney,
+  IconRefund,
+  IconSearch,
+  IconTicket,
+} from '../../components/adminIcons';
+import { EmptyRow, Pagination, StatCard, StatusBadge } from '../../components/adminUi';
 import { FARE_NAMES } from '../../data/bookingConstants';
-import { EmptyRow, Pagination, StatusBadge } from '../../components/adminUi';
 import { formatDateTime, formatMoney } from '../../utils/formatters';
 
 const PAGE_SIZE = 15;
 
 const STATUS_OPTIONS = [
   { id: 'ALL', label: 'Tất cả trạng thái' },
-  { id: 'PENDING_PAYMENT', label: 'Chờ thanh toán (10p)' },
+  { id: 'PENDING_PAYMENT', label: 'Chờ thanh toán' },
   { id: 'CONFIRMED', label: 'Đã xác nhận' },
   { id: 'EXCHANGED', label: 'Đã đổi vé' },
-  { id: 'EXPIRED', label: 'Hết hạn thanh toán' },
+  { id: 'EXPIRED', label: 'Hết hạn TT' },
   { id: 'REFUND_PENDING', label: 'Chờ hoàn tiền' },
   { id: 'REFUNDED', label: 'Đã hoàn tiền' },
   { id: 'CANCELLED', label: 'Đã hủy' },
   { id: 'CANCELLED_BY_AIRLINE', label: 'Hãng hủy' },
+];
+
+const QUICK_TABS = [
+  { id: 'ALL', label: 'Tất cả' },
+  { id: 'CONFIRMED', label: 'Đã xác nhận' },
+  { id: 'PENDING_PAYMENT', label: 'Chờ thanh toán' },
+  { id: 'REFUND_PENDING', label: 'Chờ hoàn' },
+  { id: 'CANCELLED', label: 'Đã hủy' },
 ];
 
 export default function BookingsPage({ bookings, onRefresh, notify }) {
@@ -146,45 +165,70 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
 
   return (
     <div className="space-y-4">
-      {/* Thanh đếm nhanh theo vòng đời trạng thái */}
-      <div className="flex flex-wrap gap-2">
-        {STATUS_OPTIONS.map((st) => {
-          const active = statusFilter === st.id;
-          const cnt = statusCounts[st.id] || 0;
-          return (
-            <button
-              key={st.id}
-              type="button"
-              onClick={() => setStatusFilter(st.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? 'border-vj-red bg-vj-red text-white shadow-sm'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <span>{st.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                  active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                {cnt}
-              </span>
-            </button>
-          );
-        })}
+      {/* KPI Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          icon={<IconMoney className="h-5 w-5" />}
+          tone="red"
+          label="Doanh thu xác nhận"
+          value={formatMoney(confirmedRevenue)}
+          sub={`${(statusCounts.CONFIRMED || 0) + (statusCounts.EXCHANGED || 0)} đơn xác nhận / đổi vé`}
+        />
+        <StatCard
+          icon={<IconClock className="h-5 w-5" />}
+          tone="amber"
+          label="Chờ duyệt hoàn tiền"
+          value={formatMoney(pendingRefundTotal)}
+          sub={`${(statusCounts.REFUND_PENDING || 0) + (statusCounts.CANCELLED_BY_AIRLINE || 0)} đơn đang chờ xử lý`}
+        />
+        <StatCard
+          icon={<IconCheckCircle className="h-5 w-5" />}
+          tone="sky"
+          label="Đã hoàn tiền"
+          value={formatMoney(refundedTotal)}
+          sub={`${statusCounts.REFUNDED || 0} đơn đã hoàn tất`}
+        />
       </div>
 
-      {/* Thanh tìm kiếm & tổng hợp tài chính */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm mã PNR, chuyến bay, hành khách, email, SĐT..."
-            className="adm-input w-72 max-w-full"
-          />
+      {/* Unified Filter Bar */}
+      <div className="adm-card flex flex-wrap items-center justify-between gap-3 p-3.5">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+          {QUICK_TABS.map((tab) => {
+            const active = statusFilter === tab.id;
+            const cnt = statusCounts[tab.id] || 0;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
+                    active ? 'bg-red-50 text-vj-red' : 'bg-slate-200/70 text-slate-600'
+                  }`}
+                >
+                  {cnt}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-64 max-w-full">
+            <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm PNR, chuyến, khách, SĐT..."
+              className="adm-input w-full pl-8"
+            />
+          </div>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="adm-input">
             {STATUS_OPTIONS.map((st) => (
               <option key={st.id} value={st.id}>
@@ -193,31 +237,17 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
             ))}
           </select>
         </div>
-
-        <div className="flex flex-wrap gap-2.5">
-          <div className="adm-card px-3.5 py-2 text-xs text-slate-500">
-            Doanh thu xác nhận <strong className="ml-1 text-sm text-vj-red">{formatMoney(confirmedRevenue)}</strong>
-          </div>
-          <div className="adm-card px-3.5 py-2 text-xs text-slate-500">
-            Chờ hoàn <strong className="ml-1 text-sm text-amber-600">{formatMoney(pendingRefundTotal)}</strong>
-          </div>
-          <div className="adm-card px-3.5 py-2 text-xs text-slate-500">
-            Đã hoàn tiền <strong className="ml-1 text-sm text-sky-700">{formatMoney(refundedTotal)}</strong>
-          </div>
-        </div>
       </div>
 
-      {/* Bảng đơn đặt vé */}
+      {/* Bookings Table — Balanced 7 columns, zero horizontal clipping */}
       <div className="adm-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="adm-table">
             <thead>
               <tr>
-                <th>Mã PNR</th>
-                <th>Ngày đặt</th>
+                <th>Mã PNR / Ngày đặt</th>
                 <th>Chuyến bay</th>
-                <th>Hành khách & Ghế</th>
-                <th>Liên hệ</th>
+                <th>Hành khách & Liên hệ</th>
                 <th>Hạng vé</th>
                 <th className="text-right">Tổng tiền</th>
                 <th>Trạng thái</th>
@@ -236,45 +266,69 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                 return (
                   <tr key={b.id}>
                     <td className="whitespace-nowrap">
-                      <span className="inline-block rounded-md bg-red-50 px-2.5 py-1 font-bold text-vj-red">
-                        {b.bookingCode}
-                      </span>
-                      <div className="mt-0.5 text-[11px] text-slate-400">User #{b.userId ?? '-'}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-md bg-red-50 px-2 py-0.5 font-mono text-xs font-extrabold text-vj-red">
+                          {b.bookingCode}
+                        </span>
+                        <span className="text-[11px] text-slate-400">#{b.userId ?? '-'}</span>
+                      </div>
+                      <div className="mt-1 text-[11px] tabular-nums text-slate-400">
+                        {formatDateTime(b.createdAt) || '-'}
+                      </div>
                     </td>
-                    <td className="whitespace-nowrap text-xs text-slate-600">{formatDateTime(b.createdAt) || '-'}</td>
+
                     <td className="whitespace-nowrap">
                       <div className="font-semibold text-slate-900">
                         {b.flightNumber} · {b.departureCode} → {b.arrivalCode}
                       </div>
-                      <div className="text-xs text-slate-500">{formatDateTime(b.departureTime)}</div>
+                      <div className="text-[11px] tabular-nums text-slate-500">{formatDateTime(b.departureTime)}</div>
                       {b.exchangedFromFlightNumber && (
                         <div className="mt-0.5 text-[11px] font-medium text-indigo-600">
                           Đổi từ {b.exchangedFromFlightNumber}
                         </div>
                       )}
                     </td>
-                    <td className="text-xs text-slate-700">
+
+                    <td className="text-xs">
                       {(b.passengers || []).map((p) => (
-                        <div key={p.id}>
-                          <strong>{p.fullName}</strong> ·{' '}
-                          {p.seatNumber ? `Ghế ${p.seatNumber}` : <span className="text-amber-600">Chọn khi Check-in</span>}
+                        <div key={p.id} className="font-semibold text-slate-800">
+                          {p.fullName}{' '}
+                          <span
+                            className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              p.seatNumber
+                                ? 'bg-slate-100 text-slate-700'
+                                : 'bg-amber-50 text-amber-700'
+                            }`}
+                          >
+                            {p.seatNumber ? `Ghế ${p.seatNumber}` : 'Check-in chọn'}
+                          </span>
                         </div>
                       ))}
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        {b.contactEmail}
+                        {b.contactPhone ? ` · ${b.contactPhone}` : ''}
+                      </div>
                     </td>
-                    <td className="text-xs text-slate-600">
-                      <div>{b.contactEmail}</div>
-                      <div>{b.contactPhone}</div>
-                    </td>
-                    <td className="whitespace-nowrap text-xs font-semibold text-slate-700">
-                      {FARE_NAMES[b.fareClass] || b.fareClass}
+
+                    <td className="whitespace-nowrap text-xs">
+                      <div className="font-semibold text-slate-700">{FARE_NAMES[b.fareClass] || b.fareClass}</div>
                       {Number(b.servicesAmount || 0) > 0 && (
-                        <div className="text-[11px] font-normal text-slate-400">
-                          DV: {formatMoney(Number(b.servicesAmount))}
+                        <div className="text-[11px] text-slate-400">DV: {formatMoney(Number(b.servicesAmount))}</div>
+                      )}
+                      {b.voucherCode && (
+                        <div className="mt-0.5 inline-block rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                          {b.voucherCode}
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap text-right font-bold text-slate-900">
-                      {formatMoney(Number(b.totalPrice || 0))}
+
+                    <td className="whitespace-nowrap text-right tabular-nums">
+                      <div className="font-bold text-slate-900">{formatMoney(Number(b.totalPrice || 0))}</div>
+                      {Number(b.discountAmount || 0) > 0 && (
+                        <div className="text-[11px] font-medium text-emerald-600">
+                          -{formatMoney(Number(b.discountAmount))}
+                        </div>
+                      )}
                       {Number(b.refundAmount || 0) > 0 && (
                         <div
                           className={`text-[11px] font-medium ${
@@ -285,84 +339,100 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                         </div>
                       )}
                     </td>
+
                     <td className="whitespace-nowrap">
                       <StatusBadge status={b.status} />
                       {isPending && b.holdExpiresAt && (
-                        <div className="mt-0.5 text-[11px] text-amber-700">
-                          Hạn giữ: {formatDateTime(b.holdExpiresAt)}
+                        <div className="mt-0.5 text-[10px] tabular-nums text-amber-700">
+                          Hạn: {formatDateTime(b.holdExpiresAt)}
                         </div>
                       )}
                       {b.status === 'REFUNDED' && b.refundReference && (
                         <div className="mt-0.5 font-mono text-[10px] text-sky-700">{b.refundReference}</div>
                       )}
                       {b.cancelReason && (
-                        <div className="mt-0.5 max-w-[170px] truncate text-[11px] text-slate-400" title={b.cancelReason}>
+                        <div className="mt-0.5 max-w-[140px] truncate text-[11px] text-slate-400" title={b.cancelReason}>
                           {b.cancelReason}
                         </div>
                       )}
                     </td>
-                    <td className="space-x-1 whitespace-nowrap text-right">
-                      <button
-                        type="button"
-                        onClick={() => setDetailBooking(b)}
-                        className="adm-btn-ghost"
-                      >
-                        Chi tiết
-                      </button>
-                      {isPending && notDeparted && (
-                        <button
-                          type="button"
-                          disabled={busyId === b.id}
-                          onClick={() => handleConfirmPayment(b)}
-                          className="adm-btn-ok"
-                        >
-                          Xác nhận TT
+
+                    <td className="whitespace-nowrap text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button type="button" onClick={() => setDetailBooking(b)} className="adm-btn-ghost">
+                          <IconEye className="h-3.5 w-3.5" />
+                          <span>Chi tiết</span>
                         </button>
-                      )}
-                      {canApproveRefund && (
-                        <button
-                          type="button"
-                          disabled={busyId === b.id}
-                          onClick={() => handleApproveRefund(b)}
-                          className="adm-btn-info"
-                        >
-                          Duyệt hoàn tiền
-                        </button>
-                      )}
-                      {canCancel && (
-                        <button
-                          type="button"
-                          disabled={busyId === b.id}
-                          onClick={() => handleCancel(b)}
-                          className="adm-btn-danger"
-                        >
-                          Hủy vé
-                        </button>
-                      )}
+                        {isPending && notDeparted && (
+                          <button
+                            type="button"
+                            disabled={busyId === b.id}
+                            onClick={() => handleConfirmPayment(b)}
+                            className="adm-btn-ok"
+                          >
+                            <IconCheckCircle className="h-3.5 w-3.5" />
+                            <span>Xác nhận</span>
+                          </button>
+                        )}
+                        {canApproveRefund && (
+                          <button
+                            type="button"
+                            disabled={busyId === b.id}
+                            onClick={() => handleApproveRefund(b)}
+                            className="adm-btn-info"
+                          >
+                            <IconRefund className="h-3.5 w-3.5" />
+                            <span>Duyệt hoàn</span>
+                          </button>
+                        )}
+                        {canCancel && (
+                          <button
+                            type="button"
+                            disabled={busyId === b.id}
+                            onClick={() => handleCancel(b)}
+                            className="adm-btn-danger"
+                          >
+                            <IconCancel className="h-3.5 w-3.5" />
+                            <span>Hủy</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
               })}
-              {paged.length === 0 && <EmptyRow colSpan={9} icon="🎫" text="Chưa có đơn đặt vé nào phù hợp." />}
+              {paged.length === 0 && (
+                <EmptyRow
+                  colSpan={7}
+                  icon={<IconTicket className="h-5 w-5" />}
+                  text="Chưa có đơn đặt vé nào phù hợp."
+                />
+              )}
             </tbody>
           </table>
         </div>
-        <Pagination page={safePage} totalPages={totalPages} total={filtered.length} pageSize={PAGE_SIZE} onPage={setPage} />
+        <Pagination
+          page={safePage}
+          totalPages={totalPages}
+          total={filtered.length}
+          pageSize={PAGE_SIZE}
+          onPage={setPage}
+        />
       </div>
 
-      {/* Modal chi tiết đơn đặt vé */}
+      {/* Slide-over Right Drawer chi tiết đơn đặt vé */}
       {detailBooking && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[2px]"
           onClick={() => setDetailBooking(null)}
         >
           <div
-            className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
+            <div className="flex items-center justify-between border-b border-rose-100 bg-rose-50/50 px-6 py-4">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="rounded-md bg-red-50 px-2.5 py-1 text-base font-extrabold text-vj-red">
+                <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-base font-extrabold text-vj-red ring-1 ring-rose-200">
                   {detailBooking.bookingCode}
                 </span>
                 <StatusBadge status={detailBooking.status} />
@@ -371,15 +441,15 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
               <button
                 type="button"
                 onClick={() => setDetailBooking(null)}
-                className="adm-btn-ghost px-3 py-1.5 text-xs"
+                className="adm-btn-ghost px-2.5 py-1.5 text-xs"
               >
-                ✕ Đóng
+                <IconClose className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="max-h-[75vh] space-y-4 overflow-y-auto p-6 text-xs">
+            <div className="flex-1 space-y-4 overflow-y-auto p-6 text-xs">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
+                <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Thông tin chuyến bay</div>
                   <div className="text-sm font-extrabold text-slate-900">
                     {detailBooking.flightNumber} · {detailBooking.departureCode} → {detailBooking.arrivalCode}
@@ -397,7 +467,7 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                   )}
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
+                <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Liên hệ & Thời gian</div>
                   <div className="text-slate-700">Email: <strong>{detailBooking.contactEmail || '-'}</strong></div>
                   <div className="text-slate-700">SĐT: <strong>{detailBooking.contactPhone || '-'}</strong></div>
@@ -435,7 +505,7 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                         <strong>{p.fullName}</strong>
                         {p.idNumber && <span className="ml-2 text-slate-500">CCCD/PP: {p.idNumber}</span>}
                       </div>
-                      <span className="rounded-md bg-white px-2.5 py-0.5 font-bold text-vj-red shadow-2xs">
+                      <span className="rounded-md bg-white px-2.5 py-0.5 font-bold text-vj-red ring-1 ring-slate-200">
                         {p.seatNumber ? `Ghế ${p.seatNumber}` : 'Chọn khi Check-in'}
                       </span>
                     </div>
@@ -443,48 +513,54 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5 text-slate-700">
+              <div className="space-y-1.5 rounded-xl border border-slate-200 p-3.5 text-slate-700">
                 <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Bảng kê giá & Hoàn tiền
                 </div>
                 {detailBooking.baseTicketPrice != null && (
                   <div className="flex justify-between">
                     <span>Giá vé sàn:</span>
-                    <strong>{formatMoney(Number(detailBooking.baseTicketPrice))}</strong>
+                    <strong className="tabular-nums">{formatMoney(Number(detailBooking.baseTicketPrice))}</strong>
+                  </div>
+                )}
+                {detailBooking.voucherCode && Number(detailBooking.discountAmount || 0) > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Voucher ({detailBooking.voucherCode}):</span>
+                    <strong className="tabular-nums">-{formatMoney(Number(detailBooking.discountAmount))}</strong>
                   </div>
                 )}
                 {detailBooking.serviceFeeAmount != null && (
                   <div className="flex justify-between">
                     <span>Phí dịch vụ & quản trị sàn:</span>
-                    <strong>{formatMoney(Number(detailBooking.serviceFeeAmount))}</strong>
+                    <strong className="tabular-nums">{formatMoney(Number(detailBooking.serviceFeeAmount))}</strong>
                   </div>
                 )}
                 {detailBooking.airportFeeAmount != null && (
                   <div className="flex justify-between">
                     <span>Phí sân bay & an ninh:</span>
-                    <strong>{formatMoney(Number(detailBooking.airportFeeAmount))}</strong>
+                    <strong className="tabular-nums">{formatMoney(Number(detailBooking.airportFeeAmount))}</strong>
                   </div>
                 )}
                 {detailBooking.taxAmount != null && (
                   <div className="flex justify-between">
                     <span>Thuế VAT:</span>
-                    <strong>{formatMoney(Number(detailBooking.taxAmount))}</strong>
+                    <strong className="tabular-nums">{formatMoney(Number(detailBooking.taxAmount))}</strong>
                   </div>
                 )}
                 {Number(detailBooking.servicesAmount || 0) > 0 && (
                   <div className="flex justify-between">
                     <span>Dịch vụ thêm (hành lý, bảo hiểm...):</span>
-                    <strong>{formatMoney(Number(detailBooking.servicesAmount))}</strong>
+                    <strong className="tabular-nums">{formatMoney(Number(detailBooking.servicesAmount))}</strong>
                   </div>
                 )}
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-extrabold text-slate-900">
                   <span>Tổng thanh toán:</span>
-                  <span className="text-vj-red">{formatMoney(Number(detailBooking.totalPrice || 0))}</span>
+                  <span className="tabular-nums text-vj-red">{formatMoney(Number(detailBooking.totalPrice || 0))}</span>
                 </div>
                 {Number(detailBooking.refundAmount || 0) > 0 && (
                   <div className="flex justify-between font-bold text-sky-700">
                     <span>{detailBooking.status === 'REFUNDED' ? 'Đã hoàn tiền:' : 'Hoàn dự kiến:'}</span>
-                    <span>{formatMoney(Number(detailBooking.refundAmount))}</span>
+                    <span className="tabular-nums">{formatMoney(Number(detailBooking.refundAmount))}</span>
                   </div>
                 )}
                 {detailBooking.refundReference && (

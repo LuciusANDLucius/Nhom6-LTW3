@@ -8,6 +8,8 @@ public record PriceBreakdown(
         String fareClass,
         int passengerCount,
         BigDecimal baseTicketPrice,    // Giá vé theo hạng (đã trừ mã giảm nếu có)
+        String voucherCode,            // Mã voucher áp dụng (null nếu không dùng)
+        BigDecimal discountAmount,     // Số tiền giảm từ voucher
         BigDecimal serviceFeeAmount,   // Phí dịch vụ sàn + phí quản trị
         BigDecimal airportFeeAmount,   // Phí sân bay & soi chiếu an ninh
         BigDecimal vatRate,            // % thuế VAT

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { flightApi, getErrorMessage } from '../../api/client';
 import AircraftSeatMap from '../../components/AircraftSeatMap';
+import { IconExternal, IconEye } from '../../components/adminIcons';
 import { StatusBadge } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
 
-// Sơ đồ ghế Airbus A320 ở Sàn bán vé (CHỈ XEM): trạng thái ghế do Hãng bay quản lý tại /airline và đồng bộ sang Sàn.
 export default function SeatsPage({ flights, airports, selectedFlightId, onSelectFlight, notify }) {
   const [seats, setSeats] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -42,17 +42,20 @@ export default function SeatsPage({ flights, airports, selectedFlightId, onSelec
     : 0;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-        <div>
-          <strong>Chế độ chỉ xem (Read-only):</strong> Tồn kho và trạng thái ghế do <strong>Hãng bay</strong> sở hữu
-          và quản lý. Sàn bán vé chỉ đồng bộ hiển thị sơ đồ ghế, không được tự ý thay đổi trạng thái ghế.
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-5 py-3.5 text-xs text-amber-900">
+        <div className="flex items-center gap-2.5">
+          <IconEye className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>
+            <strong>Chế độ chỉ xem:</strong> Tồn kho và trạng thái ghế do <strong>Hãng bay</strong> sở hữu và quản lý. Sàn chỉ đồng bộ hiển thị sơ đồ ghế.
+          </span>
         </div>
         <a
           href="/airline"
-          className="shrink-0 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white transition hover:bg-amber-700"
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-600 px-3.5 py-1.5 font-semibold text-white transition hover:bg-amber-700"
         >
-          Mở Cổng Hãng bay →
+          <span>Mở Cổng Hãng bay</span>
+          <IconExternal className="h-3.5 w-3.5" />
         </a>
       </div>
 
@@ -62,7 +65,7 @@ export default function SeatsPage({ flights, airports, selectedFlightId, onSelec
           <select
             value={activeFlightId}
             onChange={(e) => onSelectFlight(Number(e.target.value))}
-            className="adm-input min-w-[320px] max-w-full font-medium"
+            className="adm-input min-w-[340px] max-w-full font-semibold"
           >
             {flights.map((f) => {
               const dep = airportMap[f.departureAirportId]?.code || f.departureAirportId;
@@ -75,38 +78,35 @@ export default function SeatsPage({ flights, airports, selectedFlightId, onSelec
             })}
           </select>
           {activeFlight && (
-            <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <StatusBadge status={activeFlight.status} />
-              <span>{activeFlight.airline}</span>
+              <span className="font-semibold text-slate-700">{activeFlight.airline}</span>
               {activeFlight.aircraftCode && <span>· Tàu bay {activeFlight.aircraftCode}</span>}
               {activeFlight.aircraftType && <span>({activeFlight.aircraftType})</span>}
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
-          <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-emerald-700">
-            Còn trống: <b className="text-base">{countByStatus('AVAILABLE')}</b>
-          </span>
-          <span className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-amber-700">
-            Đang giữ: <b className="text-base">{countByStatus('HELD')}</b>
-          </span>
-          <span className="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-white">
-            Đã đặt: <b className="text-base">{countByStatus('BOOKED')}</b>
-          </span>
-          <span className="rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2 text-slate-700">
-            Hãng khóa: <b className="text-base">{countByStatus('BLOCKED')}</b>
-          </span>
-          <span className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-slate-700">
-            Lấp đầy: <b className="text-base">{occupied}%</b>
-          </span>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          {[
+            { label: 'Còn trống', value: countByStatus('AVAILABLE'), cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+            { label: 'Đang giữ', value: countByStatus('HELD'), cls: 'border-amber-200 bg-amber-50 text-amber-800' },
+            { label: 'Đã đặt', value: countByStatus('BOOKED'), cls: 'border-slate-800 bg-slate-900 text-white' },
+            { label: 'Hãng khóa', value: countByStatus('BLOCKED'), cls: 'border-slate-200 bg-slate-100 text-slate-700' },
+            { label: 'Lấp đầy', value: `${occupied}%`, cls: 'border-rose-200 bg-rose-50 text-vj-red' },
+          ].map((item) => (
+            <div key={item.label} className={`rounded-2xl border px-4 py-2.5 text-center ${item.cls}`}>
+              <div className="text-[10px] font-bold uppercase tracking-wider opacity-75">{item.label}</div>
+              <div className="mt-0.5 text-xl font-extrabold tabular-nums">{item.value}</div>
+            </div>
+          ))}
         </div>
       </div>
 
       {loading ? (
-        <div className="adm-card p-10 text-center text-slate-400">Đang tải sơ đồ ghế...</div>
+        <div className="adm-card p-12 text-center text-sm text-slate-400">Đang tải sơ đồ ghế...</div>
       ) : seats.length === 0 ? (
-        <div className="adm-card p-10 text-center text-slate-400">Chuyến bay chưa có dữ liệu ghế.</div>
+        <div className="adm-card p-12 text-center text-sm text-slate-400">Chuyến bay chưa có dữ liệu ghế.</div>
       ) : (
         <div className="adm-card p-6">
           <AircraftSeatMap
