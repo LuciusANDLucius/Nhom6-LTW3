@@ -3,6 +3,7 @@ import { airlineApi, getAirlineError } from '../../api/airlineClient';
 import { IconFile, IconRefresh, IconSearch } from '../../components/adminIcons';
 import { Badge, EmptyRow, Notice } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
+import { TableSkeleton } from './AirlineUi';
 
 const ACTION_META = {
   CREATE_FLIGHT: ['Tạo chuyến bay', 'green'],
@@ -35,7 +36,7 @@ const ACTION_META = {
   CONFIGURE_CHAOS: ['Giả lập sự cố', 'gray'],
 };
 
-// Nhật ký thao tác của nhân viên hãng (lưu trong bảng audit_logs, tối đa 200 dòng mới nhất)
+// Nhật ký thao tác của nhân viên hãng (bảng audit_logs, tối đa 200 dòng mới nhất)
 export default function AirlineAuditPage() {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -73,19 +74,24 @@ export default function AirlineAuditPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="occ-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
-            <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm người thao tác, đối tượng, chi tiết..."
-              className="adm-input w-80 pl-9"
+              className="occ-input w-72 pl-8 text-xs sm:w-80"
             />
           </div>
-          <select value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} className="adm-input">
+          <select
+            aria-label="Lọc loại hành động"
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+            className="occ-input text-xs"
+          >
             <option value="ALL">Mọi hành động</option>
             {Object.entries(ACTION_META).map(([k, [label]]) => (
               <option key={k} value={k}>
@@ -94,22 +100,26 @@ export default function AirlineAuditPage() {
             ))}
           </select>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-500">
-          <span>
-            <strong className="text-slate-800">{filtered.length}</strong> / {entries.length} thao tác gần nhất
+        <div className="flex items-center gap-3 text-xs text-slate-600">
+          <span className="font-mono tabular-nums">
+            <strong className="text-slate-900">{filtered.length}</strong> / {entries.length} bản ghi
           </span>
-          <button type="button" onClick={load} disabled={loading} className="adm-btn-ghost">
-            <IconRefresh className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-vj-red' : ''}`} />
+          <button type="button" onClick={load} disabled={loading} className="occ-btn-ghost">
+            <IconRefresh className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-[#1E3A8A]' : ''}`} />
             <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
           </button>
         </div>
       </div>
 
-      {error && <Notice type="error">{error}</Notice>}
+      {error && (
+        <div role="alert">
+          <Notice type="error">{error}</Notice>
+        </div>
+      )}
 
-      <div className="adm-card overflow-hidden">
+      <div className="occ-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="adm-table">
+          <table className="occ-table">
             <thead>
               <tr>
                 <th>Thời gian</th>
@@ -120,20 +130,26 @@ export default function AirlineAuditPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((e, i) => {
-                const [label, tone] = ACTION_META[e.action] || [e.action, 'gray'];
-                return (
-                  <tr key={`${e.timestamp}-${i}`}>
-                    <td className="whitespace-nowrap text-xs text-slate-600">{formatDateTime(e.timestamp)}</td>
-                    <td className="text-xs font-medium text-slate-800">{e.actor || '—'}</td>
-                    <td className="whitespace-nowrap">
-                      <Badge tone={tone}>{label}</Badge>
-                    </td>
-                    <td className="whitespace-nowrap text-xs font-bold text-vj-red">{e.target}</td>
-                    <td className="text-xs text-slate-600">{e.detail}</td>
-                  </tr>
-                );
-              })}
+              {loading && entries.length === 0 ? (
+                <TableSkeleton cols={5} rows={6} />
+              ) : (
+                filtered.map((e, i) => {
+                  const [label, tone] = ACTION_META[e.action] || [e.action, 'gray'];
+                  return (
+                    <tr key={`${e.timestamp}-${i}`}>
+                      <td className="whitespace-nowrap font-mono text-xs text-slate-600 tabular-nums">
+                        {formatDateTime(e.timestamp)}
+                      </td>
+                      <td className="font-mono text-xs font-semibold text-slate-800">{e.actor || '—'}</td>
+                      <td className="whitespace-nowrap">
+                        <Badge tone={tone}>{label}</Badge>
+                      </td>
+                      <td className="whitespace-nowrap font-mono text-xs font-bold text-[#1E3A8A]">{e.target}</td>
+                      <td className="text-xs text-slate-700">{e.detail}</td>
+                    </tr>
+                  );
+                })
+              )}
               {filtered.length === 0 && !loading && (
                 <EmptyRow colSpan={5} icon={<IconFile className="h-5 w-5" />} text="Chưa có thao tác nào." />
               )}

@@ -5,20 +5,19 @@ import {
   IconCheck,
   IconCheckCircle,
   IconClock,
-  IconClose,
   IconExternal,
   IconFile,
   IconLock,
   IconPlane,
-  IconRefresh,
   IconSearch,
   IconSeat,
   IconShield,
   IconTicket,
   IconUsers,
 } from '../../components/adminIcons';
-import { Badge, EmptyRow, Notice, StatCard, StatusBadge } from '../../components/adminUi';
+import { Badge, EmptyRow, Notice, StatusBadge } from '../../components/adminUi';
 import { formatDateTime, formatMoney } from '../../utils/formatters';
+import { OccKpiCard, OccModal, TableSkeleton } from './AirlineUi';
 
 const todayIso = () => new Date().toLocaleDateString('sv-SE');
 
@@ -42,7 +41,7 @@ const allowanceByFare = (fareClass) => {
   }
 };
 
-// Modal Check-in tại quầy DCS (cân hành lý, tự tính phí quá cước, chọn SSR, chọn/đổi ghế, xác minh CCCD)
+// Modal Check-in tại quầy DCS (xác minh CCCD, cân hành lý, tính quá cước, SSR, chọn/đổi ghế)
 function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
   const allowance = allowanceByFare(rec.fareClass);
   const [bagCount, setBagCount] = useState(rec.checkedBaggageCount || 0);
@@ -79,144 +78,124 @@ function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-        <div className="mb-1 flex items-start justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-vj-red">
-              <IconTicket className="h-4 w-4" />
+    <OccModal
+      title="Thủ tục Check-in quầy (DCS)"
+      subtitle={`${rec.passengerName} · PNR ${rec.bookingCode} · ${rec.flightNumber} (${rec.from} → ${rec.to})`}
+      icon={<IconTicket className="h-4 w-4" />}
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-3 text-xs text-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              CCCD / Hộ chiếu: <strong className="font-mono text-slate-900">{rec.idNumber}</strong>
             </span>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900">Làm thủ tục Check-in quầy (DCS)</h3>
-              <p className="text-xs text-slate-500">
-                {rec.passengerName} · PNR <strong className="text-vj-red">{rec.bookingCode}</strong> · {rec.flightNumber} ({rec.from}→{rec.to})
-              </p>
-            </div>
+            <span>
+              Hạng vé: <strong className="font-mono uppercase text-slate-900">{rec.fareClass || 'eco'}</strong> · Miễn cước:{' '}
+              <strong className="font-mono text-emerald-700">{allowance} kg</strong>
+            </span>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-            <IconClose className="h-4 w-4" />
-          </button>
+          <label className="mt-2.5 flex cursor-pointer items-center gap-2 font-semibold text-slate-900">
+            <input
+              type="checkbox"
+              checked={idVerified}
+              onChange={(e) => setIdVerified(e.target.checked)}
+              className="accent-[#1E3A8A]"
+            />
+            <span>Đã đối chiếu giấy tờ tùy thân (CCCD / Hộ chiếu) hợp lệ</span>
+          </label>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                CCCD / Hộ chiếu: <strong className="font-mono text-slate-900">{rec.idNumber}</strong>
-              </span>
-              <span>
-                Hạng vé: <strong className="uppercase text-slate-900">{rec.fareClass || 'eco'}</strong> · Miễn cước:{' '}
-                <strong className="text-emerald-700">{allowance} kg</strong>
-              </span>
-            </div>
-            <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold text-slate-800">
-              <input
-                type="checkbox"
-                checked={idVerified}
-                onChange={(e) => setIdVerified(e.target.checked)}
-                className="accent-vj-red"
-              />
-              <span>Đã đối chiếu giấy tờ tùy thân (CCCD / Hộ chiếu) trùng khớp hành khách</span>
-            </label>
+        <div className="grid grid-cols-2 gap-3.5">
+          <div>
+            <label className="occ-label">Số kiện hành lý ký gửi</label>
+            <input
+              type="number"
+              min="0"
+              max="5"
+              value={bagCount}
+              onChange={(e) => handleBagCountChange(e.target.value)}
+              className="occ-input w-full font-mono"
+            />
           </div>
-
-          {/* Cân hành lý & quá cước */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="adm-label">Số kiện hành lý ký gửi</label>
-              <input
-                type="number"
-                min="0"
-                max="5"
-                value={bagCount}
-                onChange={(e) => handleBagCountChange(e.target.value)}
-                className="adm-input w-full"
-              />
-            </div>
-            <div>
-              <label className="adm-label">Tổng cân nặng (kg)</label>
-              <input
-                type="number"
-                min="0"
-                max="150"
-                step="0.5"
-                disabled={bagCount === 0}
-                value={bagCount === 0 ? 0 : weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
-                className="adm-input w-full disabled:bg-slate-100"
-              />
-            </div>
+          <div>
+            <label className="occ-label">Tổng cân nặng (kg)</label>
+            <input
+              type="number"
+              min="0"
+              max="150"
+              step="0.5"
+              disabled={bagCount === 0}
+              value={bagCount === 0 ? 0 : weightKg}
+              onChange={(e) => setWeightKg(e.target.value)}
+              className="occ-input w-full font-mono"
+            />
           </div>
+        </div>
 
-          {bagCount > 0 && (
-            <div
-              className={`rounded-xl border px-3.5 py-2.5 text-xs ${
-                excessFee > 0
-                  ? 'border-amber-300 bg-amber-50 text-amber-950'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              }`}
-            >
-              {excessFee > 0 ? (
-                <div className="flex items-center justify-between">
-                  <span>
-                    Quá cước <strong>{excessKg.toFixed(1)} kg</strong> (đơn giá 50.000đ/kg):
-                  </span>
-                  <strong className="text-sm text-vj-red">{formatMoney(excessFee)}</strong>
-                </div>
-              ) : (
+        {bagCount > 0 && (
+          <div
+            className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+              excessFee > 0
+                ? 'border-amber-300 bg-amber-50 text-amber-950'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            }`}
+          >
+            {excessFee > 0 ? (
+              <div className="flex items-center justify-between">
                 <span>
-                  Trong định mức miễn cước ({effectiveWeight} / {allowance} kg). Hệ thống sẽ tự sinh mã thẻ hành lý (Bag Tag).
+                  Quá cước <strong className="font-mono">{excessKg.toFixed(1)} kg</strong> (50.000đ/kg):
                 </span>
+                <strong className="font-mono text-sm text-[#EA580C]">{formatMoney(excessFee)}</strong>
+              </div>
+            ) : (
+              <span>
+                Trong định mức miễn cước ({effectiveWeight} / {allowance} kg). Hệ thống tự sinh mã thẻ hành lý (Bag Tag).
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3.5">
+          <div>
+            <label className="occ-label">Hỗ trợ đặc biệt (SSR)</label>
+            <select value={ssr} onChange={(e) => setSsr(e.target.value)} className="occ-input w-full">
+              {SSR_OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="occ-label">
+              Số ghế ({requiredCabin === 'BUSINESS' ? 'Thương gia' : 'Phổ thông'})
+            </label>
+            <select value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)} className="occ-input w-full">
+              {rec.seatNumber ? (
+                <option value={rec.seatNumber}>Giữ ghế hiện tại ({rec.seatNumber})</option>
+              ) : (
+                <option value="">Tự động gán ghế trống</option>
               )}
-            </div>
-          )}
-
-          {/* Dịch vụ đặc biệt & Ghế */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="adm-label">Hỗ trợ đặc biệt (SSR)</label>
-              <select value={ssr} onChange={(e) => setSsr(e.target.value)} className="adm-input w-full">
-                {SSR_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="adm-label">
-                Số ghế ({requiredCabin === 'BUSINESS' ? 'Thương gia' : 'Phổ thông'})
-              </label>
-              <select value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)} className="adm-input w-full">
-                {rec.seatNumber ? (
-                  <option value={rec.seatNumber}>Giữ ghế hiện tại ({rec.seatNumber})</option>
-                ) : (
-                  <option value="">Tự động gán ghế trống</option>
-                )}
-                {cabinSeats.map((s) => (
-                  <option key={s.seatNumber} value={s.seatNumber}>
-                    {s.seatNumber} ({s.seatClass})
-                  </option>
-                ))}
-              </select>
-            </div>
+              {cabinSeats.map((s) => (
+                <option key={s.seatNumber} value={s.seatNumber}>
+                  {s.seatNumber} ({s.seatClass})
+                </option>
+              ))}
+            </select>
           </div>
+        </div>
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-            <button type="button" onClick={onClose} className="adm-btn-ghost px-4 py-2 text-sm">
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={busy || !idVerified}
-              className="rounded-lg bg-vj-red px-4 py-2 text-sm font-semibold text-white hover:bg-vj-redDark disabled:opacity-50"
-            >
-              {busy ? 'Đang cấp thẻ...' : 'Hoàn tất Check-in & Cấp Boarding Pass'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <button type="button" onClick={onClose} className="occ-btn-ghost px-4 py-2 text-xs">
+            Hủy
+          </button>
+          <button type="submit" disabled={busy || !idVerified} className="occ-btn-primary px-4 py-2 text-xs">
+            {busy ? 'Đang cấp thẻ...' : 'Hoàn tất Check-in & Cấp Boarding Pass'}
+          </button>
+        </div>
+      </form>
+    </OccModal>
   );
 }
 
@@ -233,45 +212,42 @@ function ChangeSeatModal({ rec, availableSeats, busy, onSubmit, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-base font-extrabold text-slate-900">Đổi ghế tại quầy · {rec.passengerName}</h3>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-            <IconClose className="h-4 w-4" />
+    <OccModal
+      title={`Đổi ghế tại quầy · ${rec.passengerName}`}
+      subtitle={`Ghế hiện tại: ${rec.seatNumber || 'Chưa gán'} · Hạng ${requiredCabin === 'BUSINESS' ? 'Thương gia' : 'Phổ thông'}`}
+      icon={<IconSeat className="h-4 w-4" />}
+      maxWidth="max-w-sm"
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <p className="text-xs text-slate-600">
+          Ghế cũ sẽ tự nhả về trống và đồng bộ tức thì sang Sàn bán vé qua RabbitMQ.
+        </p>
+        <div>
+          <label className="occ-label">Chọn ghế trống mới</label>
+          <select required autoFocus value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)} className="occ-input w-full">
+            {cabinSeats.length === 0 && <option value="">Hết ghế trống hạng này</option>}
+            {cabinSeats.map((s) => (
+              <option key={s.seatNumber} value={s.seatNumber}>
+                Ghế {s.seatNumber} ({s.seatClass})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <button type="button" onClick={onClose} className="occ-btn-ghost px-4 py-2 text-xs">
+            Hủy
+          </button>
+          <button type="submit" disabled={busy || !seatNumber} className="occ-btn-primary px-4 py-2 text-xs">
+            {busy ? 'Đang đổi...' : 'Xác nhận đổi ghế'}
           </button>
         </div>
-        <p className="mb-4 text-xs text-slate-500">
-          Ghế hiện tại: <strong>{rec.seatNumber || 'Chưa gán'}</strong> · Hạng{' '}
-          <strong>{requiredCabin === 'BUSINESS' ? 'Thương gia' : 'Phổ thông'}</strong>. Ghế cũ sẽ tự nhả về trống và đồng bộ sang Sàn.
-        </p>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="adm-label">Chọn ghế trống mới</label>
-            <select required value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)} className="adm-input w-full">
-              {cabinSeats.length === 0 && <option value="">Hết ghế trống hạng này</option>}
-              {cabinSeats.map((s) => (
-                <option key={s.seatNumber} value={s.seatNumber}>
-                  Ghế {s.seatNumber} ({s.seatClass})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-            <button type="button" onClick={onClose} className="adm-btn-ghost px-4 py-2 text-sm">
-              Hủy
-            </button>
-            <button type="submit" disabled={busy || !seatNumber} className="adm-btn-primary px-4 py-2 text-sm">
-              {busy ? 'Đang đổi...' : 'Xác nhận đổi ghế'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </OccModal>
   );
 }
 
-// Quầy thủ tục Check-in & DCS thuộc HÃNG BAY (dành cho CHECKIN_STAFF theo sân bay và AIRLINE_ADMIN)
+// Quầy thủ tục Check-in & DCS thuộc HÃNG BAY — thiết kế Airport DCS Console (UI/UX Pro Max)
 export default function AirlineStaffCheckInPage({ user }) {
   const [date, setDate] = useState(todayIso);
   const [flights, setFlights] = useState([]);
@@ -281,7 +257,7 @@ export default function AirlineStaffCheckInPage({ user }) {
   const [records, setRecords] = useState([]);
   const [flightSeats, setFlightSeats] = useState([]);
   const [manifestData, setManifestData] = useState(null);
-  const [ppbmAlert, setPpbmAlert] = useState(null); // { message, unloadedBaggagePassengers }
+  const [ppbmAlert, setPpbmAlert] = useState(null);
   const [showManifestModal, setShowManifestModal] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -440,7 +416,7 @@ export default function AirlineStaffCheckInPage({ user }) {
       await airlineCheckInApi.offloadBaggage(rec.id);
       setNotice({
         type: 'warning',
-        text: `Đã xác nhận bốc dỡ hành lý ${rec.bagTagCode || ''} của hành khách No-show ${rec.passengerName} khỏi hầm tàu.`,
+        text: `Đã xác nhận bốc dỡ hành lý ${rec.bagTagCode || ''} của khách No-show ${rec.passengerName}.`,
       });
       setPpbmAlert((prev) =>
         prev
@@ -554,41 +530,45 @@ export default function AirlineStaffCheckInPage({ user }) {
   return (
     <div className="space-y-5">
       {notice && (
-        <Notice type={notice.type} onClose={() => setNotice(null)}>
-          {notice.text}
-        </Notice>
+        <div aria-live="polite">
+          <Notice type={notice.type} onClose={() => setNotice(null)}>
+            {notice.text}
+          </Notice>
+        </div>
       )}
 
       {stationScope && (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
-          <IconShield className="h-4 w-4 text-amber-600" />
+        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
+          <IconShield className="h-4 w-4 text-amber-700" />
           <span>
-            Phạm vi phân quyền sân bay: tài khoản của bạn được gán trực quầy tại <strong>{stationScope}</strong> (chỉ thao tác các chuyến khởi hành từ {stationScope}).
+            Phân quyền trạm sân bay: tài khoản trực quầy tại <strong className="font-mono">{stationScope}</strong> — chỉ
+            thao tác chuyến khởi hành từ <strong className="font-mono">{stationScope}</strong>.
           </span>
         </div>
       )}
 
-      {/* Cảnh báo đỏ An ninh hàng không (PPBM): Khách No-show có hành lý ký gửi chưa bốc dỡ */}
+      {/* Cảnh báo đỏ An ninh hàng không PPBM */}
       {ppbmAlert && ppbmAlert.unloadedBaggagePassengers?.length > 0 && (
-        <div className="rounded-2xl border-2 border-red-400 bg-red-50 p-4 shadow-md">
+        <div role="alert" className="rounded-xl border-2 border-rose-500 bg-rose-50 p-4 shadow-sm">
           <div className="flex items-start gap-3">
-            <IconAlert className="mt-0.5 h-6 w-6 shrink-0 text-red-600" />
+            <IconAlert className="mt-0.5 h-6 w-6 shrink-0 text-rose-600" />
             <div className="flex-1">
-              <div className="text-sm font-extrabold text-red-900">
-                CHẶN CHỐT CHUYẾN — CẢNH BÁO AN NINH HÀNG KHÔNG (PPBM)
+              <div className="text-sm font-extrabold text-rose-950">
+                CHẶN CHỐT CHUYẾN — AN NINH HÀNH LÝ NO-SHOW (PPBM)
               </div>
-              <p className="mt-0.5 text-xs text-red-800">{ppbmAlert.message}</p>
+              <p className="mt-0.5 text-xs text-rose-800">{ppbmAlert.message}</p>
               <div className="mt-3 space-y-2">
                 {ppbmAlert.unloadedBaggagePassengers.map((p) => (
                   <div
                     key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-white px-3.5 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs"
                   >
                     <div>
-                      <strong className="text-slate-900">{p.passengerName}</strong> ({p.bookingCode} · Ghế{' '}
-                      <strong>{p.seatNumber}</strong>) — Hành lý: <strong>{p.checkedBaggageCount} kiện</strong> (
-                      {p.checkedBaggageWeightKg} kg) · Bag Tag:{' '}
-                      <code className="rounded bg-red-100 px-1.5 py-0.5 font-bold text-red-800">
+                      <strong className="text-slate-900">{p.passengerName}</strong> (
+                      <span className="font-mono font-bold text-[#1E3A8A]">{p.bookingCode}</span> · Ghế{' '}
+                      <strong className="font-mono">{p.seatNumber}</strong>) — Hành lý:{' '}
+                      <strong>{p.checkedBaggageCount} kiện</strong> ({p.checkedBaggageWeightKg} kg) · Bag Tag:{' '}
+                      <code className="rounded bg-rose-100 px-1.5 py-0.5 font-mono font-bold text-rose-900">
                         {p.bagTagCode || 'N/A'}
                       </code>
                     </div>
@@ -596,9 +576,9 @@ export default function AirlineStaffCheckInPage({ user }) {
                       type="button"
                       disabled={busyId === p.id}
                       onClick={() => handleOffloadBaggage(p)}
-                      className="adm-btn-danger text-xs"
+                      className="occ-btn-danger"
                     >
-                      Xác nhận đã bốc dỡ hành lý (Offload)
+                      Xác nhận bốc dỡ hành lý (Offload)
                     </button>
                   </div>
                 ))}
@@ -608,50 +588,54 @@ export default function AirlineStaffCheckInPage({ user }) {
         </div>
       )}
 
+      {/* Hàng 4 thẻ KPI DCS */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard
+        <OccKpiCard
+          accent="navy"
           icon={<IconUsers className="h-5 w-5" />}
           label="Hành khách hiệu lực"
           value={active.length}
           sub={`Tổng ${records.length} hồ sơ đồng bộ`}
         />
-        <StatCard icon={<IconClock className="h-5 w-5" />} tone="amber" label="Chưa check-in" value={notYetCount} />
-        <StatCard
+        <OccKpiCard accent="amber" icon={<IconClock className="h-5 w-5" />} label="Chưa check-in" value={notYetCount} sub="Chờ làm thủ tục" />
+        <OccKpiCard
+          accent="sky"
           icon={<IconTicket className="h-5 w-5" />}
-          tone="sky"
           label="Đã check-in"
           value={checkedInCount}
           sub={`Hành lý: ${totalBags} kiện (${totalWeight.toFixed(1)} kg)`}
         />
-        <StatCard
+        <OccKpiCard
+          accent="green"
           icon={<IconPlane className="h-5 w-5" />}
-          tone="green"
           label="Đã lên máy bay"
           value={boardedCount}
           sub={isFlightClosed ? 'Chuyến đã chốt sổ (CLOSED)' : 'Cửa khởi hành đang mở'}
         />
       </div>
 
-      {/* Bộ lọc chuyến bay / PNR & Chốt chuyến */}
-      <div className="adm-card space-y-3 p-4">
+      {/* Thanh điều khiển DCS + Quét nhanh Boarding Pass */}
+      <div className="occ-card space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="date"
+              aria-label="Ngày bay"
               value={date}
               onChange={(e) => {
                 setBookingCode('');
                 setDate(e.target.value);
               }}
-              className="adm-input"
+              className="occ-input font-mono text-xs"
             />
             <select
+              aria-label="Chọn chuyến bay"
               value={flightNumber}
               onChange={(e) => {
                 setBookingCode('');
                 setFlightNumber(e.target.value);
               }}
-              className="adm-input min-w-[260px]"
+              className="occ-input min-w-[260px] text-xs font-medium"
             >
               <option value="">-- Chọn chuyến bay --</option>
               {flights.map((f) => (
@@ -667,9 +651,9 @@ export default function AirlineStaffCheckInPage({ user }) {
               value={bookingCode}
               onChange={(e) => setBookingCode(e.target.value.toUpperCase())}
               placeholder="Tra mã PNR (VD: BK...)..."
-              className="adm-input w-44 uppercase"
+              className="occ-input w-44 font-mono text-xs uppercase"
             />
-            <button type="button" onClick={loadManifest} disabled={loading} className="adm-btn-primary">
+            <button type="button" onClick={loadManifest} disabled={loading} className="occ-btn-primary">
               <IconSearch className="h-3.5 w-3.5" />
               <span>{loading ? 'Đang tải...' : 'Tra cứu'}</span>
             </button>
@@ -679,11 +663,7 @@ export default function AirlineStaffCheckInPage({ user }) {
             {flightNumber && !bookingCode && (
               <>
                 {isFlightClosed ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowManifestModal(true)}
-                    className="adm-btn-info"
-                  >
+                  <button type="button" onClick={() => setShowManifestModal(true)} className="occ-btn-info">
                     <IconFile className="h-3.5 w-3.5" />
                     <span>Xem Final Manifest</span>
                   </button>
@@ -692,7 +672,7 @@ export default function AirlineStaffCheckInPage({ user }) {
                     type="button"
                     disabled={busyId === 'close-flight'}
                     onClick={handleCloseFlight}
-                    className="adm-btn-warn"
+                    className="occ-btn-accent"
                   >
                     <IconLock className="h-3.5 w-3.5" />
                     <span>{busyId === 'close-flight' ? 'Đang kiểm tra PPBM...' : 'Chốt chuyến (Flight Close)'}</span>
@@ -700,187 +680,194 @@ export default function AirlineStaffCheckInPage({ user }) {
                 )}
               </>
             )}
-            <a href="/airline/checkin" className="adm-btn-ghost text-xs">
+            <a href="/airline/checkin" className="occ-btn-ghost text-xs">
               <span>Online Check-in khách</span>
               <IconExternal className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>
 
-        {/* Thanh quét nhanh Boarding Pass tại cửa khởi hành */}
+        {/* Thanh quét nhanh Boarding Pass tại Boarding Gate */}
         <form
           onSubmit={handleQuickScanBoard}
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-[#EFF6FF] px-3.5 py-2.5"
         >
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-            <IconCheckCircle className="h-4 w-4 text-emerald-600" />
-            Quét nhanh cửa khởi hành (Boarding Gate):
-          </span>
+          <label htmlFor="occ-scan-bp" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E3A8A]">
+            <IconCheckCircle className="h-4 w-4 text-[#2563EB]" />
+            Quét nhanh Cửa khởi hành (Boarding Gate):
+          </label>
           <input
+            id="occ-scan-bp"
             type="text"
             value={scanCode}
             onChange={(e) => setScanCode(e.target.value.toUpperCase())}
-            placeholder="Nhập / quét mã Boarding Pass (VD: BP-VV101-BK123-001) rồi Enter..."
-            className="adm-input min-w-[260px] flex-1 bg-white font-mono text-xs uppercase"
+            placeholder="Nhập / quét mã Boarding Pass (VD: BP-VV101-BK123-001) rồi nhấn Enter..."
+            className="occ-input min-w-[260px] flex-1 font-mono text-xs uppercase"
           />
-          <button type="submit" disabled={busyId === 'scan' || !scanCode.trim()} className="adm-btn-ok">
+          <button type="submit" disabled={busyId === 'scan' || !scanCode.trim()} className="occ-btn-ok">
             <IconCheck className="h-3.5 w-3.5" />
             <span>Xác nhận lên tàu</span>
           </button>
         </form>
       </div>
 
-      {/* Bảng danh sách hành khách */}
-      <div className="adm-card overflow-hidden">
+      {/* Bảng hành khách DCS */}
+      <div className="occ-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="adm-table">
+          <table className="occ-table">
             <thead>
               <tr>
-                <th>Mã PNR</th>
-                <th>Hành khách / CCCD / SSR</th>
-                <th>Chuyến & Ghế</th>
-                <th>Vé / Check-in</th>
+                <th>PNR</th>
+                <th>Hành khách / SSR</th>
+                <th>Chuyến &amp; Ghế</th>
+                <th>Trạng thái</th>
                 <th>Boarding Pass</th>
-                <th>Hành lý / Bag Tag / Quá cước</th>
-                <th className="text-right">Thao tác quầy DCS</th>
+                <th>Hành lý &amp; Tag</th>
+                <th className="text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {records.map((r) => (
-                <tr key={r.id}>
-                  <td className="whitespace-nowrap font-extrabold text-vj-red">{r.bookingCode}</td>
-                  <td>
-                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
-                      <span>{r.passengerName}</span>
-                      {r.specialServiceCode && r.specialServiceCode !== 'NONE' && (
-                        <Badge tone="indigo">{r.specialServiceCode}</Badge>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      CCCD/PP: <span className="font-mono">{r.idNumber}</span> · Hạng{' '}
-                      <span className="uppercase">{r.fareClass || 'eco'}</span>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap text-xs">
-                    <div className="font-bold text-slate-800">
-                      {r.flightNumber} ({r.from} → {r.to})
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-slate-500">
-                      {r.seatNumber ? (
-                        <span>
-                          Ghế <strong className="text-slate-900">{r.seatNumber}</strong>
-                        </span>
-                      ) : (
-                        <span className="font-semibold text-amber-600">Chưa gán ghế</span>
-                      )}
-                      {r.ticketStatus === 'ACTIVE' && r.checkinStatus !== 'BOARDED' && !isFlightClosed && (
+              {loading && records.length === 0 ? (
+                <TableSkeleton cols={7} rows={5} />
+              ) : (
+                records.map((r) => (
+                  <tr key={r.id}>
+                    <td className="whitespace-nowrap">
+                      <span className="occ-code">{r.bookingCode}</span>
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                        <span>{r.passengerName}</span>
+                        {r.specialServiceCode && r.specialServiceCode !== 'NONE' && (
+                          <Badge tone="indigo">{r.specialServiceCode}</Badge>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        CCCD/PP: <span className="font-mono">{r.idNumber}</span> · Hạng{' '}
+                        <span className="font-mono uppercase">{r.fareClass || 'eco'}</span>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap text-xs">
+                      <div className="font-mono font-bold text-slate-900">
+                        {r.flightNumber} ({r.from} → {r.to})
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-slate-600">
+                        {r.seatNumber ? (
+                          <span>
+                            Ghế <strong className="font-mono text-[#1E3A8A]">{r.seatNumber}</strong>
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-amber-700">Chưa gán ghế</span>
+                        )}
+                        {r.ticketStatus === 'ACTIVE' && r.checkinStatus !== 'BOARDED' && !isFlightClosed && (
+                          <button
+                            type="button"
+                            onClick={() => openChangeSeatModal(r)}
+                            className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-blue-200 bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold text-[#1E3A8A] hover:bg-blue-100"
+                          >
+                            <IconSeat className="h-3 w-3" />
+                            Đổi ghế
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap">
+                      <div className="space-y-1">
+                        <div>
+                          <StatusBadge status={r.ticketStatus} />
+                        </div>
+                        <div>
+                          <StatusBadge status={r.checkinStatus} />
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap text-xs">
+                      {r.boardingPassCode ? (
                         <button
                           type="button"
-                          onClick={() => openChangeSeatModal(r)}
-                          className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-100"
+                          onClick={() => setBoardingPass(r)}
+                          className="cursor-pointer font-mono font-bold text-[#2563EB] hover:underline"
                         >
-                          <IconSeat className="h-3 w-3" />
-                          Đổi ghế
+                          {r.boardingPassCode}
                         </button>
+                      ) : (
+                        <span className="text-slate-400">—</span>
                       )}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap">
-                    <div className="space-y-1">
-                      <div>
-                        <StatusBadge status={r.ticketStatus} />
-                      </div>
-                      <div>
-                        <StatusBadge status={r.checkinStatus} />
-                      </div>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap text-xs">
-                    {r.boardingPassCode ? (
-                      <button
-                        type="button"
-                        onClick={() => setBoardingPass(r)}
-                        className="font-mono font-bold text-sky-700 hover:underline"
-                      >
-                        {r.boardingPassCode}
-                      </button>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                    {r.gate && (
-                      <div className="text-[11px] text-slate-500">
-                        Cổng {r.gate} {r.sequenceNumber ? `· SEQ #${r.sequenceNumber}` : ''}
-                      </div>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap text-xs text-slate-600">
-                    <div>
-                      <strong>{r.checkedBaggageCount}</strong> kiện ·{' '}
-                      <strong>{Number(r.checkedBaggageWeightKg || 0).toFixed(1)} kg</strong>
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                      {r.bagTagCode && <Badge tone="blue">{r.bagTagCode}</Badge>}
-                      {r.excessBaggageFee > 0 && (
-                        <Badge tone="amber">Quá cước {formatMoney(r.excessBaggageFee)}</Badge>
+                      {r.gate && (
+                        <div className="font-mono text-[11px] text-slate-500">
+                          Cổng {r.gate} {r.sequenceNumber ? `· SEQ #${r.sequenceNumber}` : ''}
+                        </div>
                       )}
-                      {r.baggageOffloaded && <Badge tone="red">Đã bốc dỡ</Badge>}
-                      {r.checkinChannel && <Badge tone="gray">{r.checkinChannel}</Badge>}
-                    </div>
-                  </td>
-                  <td className="space-x-1 whitespace-nowrap text-right">
-                    {r.ticketStatus === 'ACTIVE' && r.checkinStatus === 'NOT_CHECKED_IN' && !isFlightClosed && (
-                      <button
-                        type="button"
-                        disabled={busyId === r.id}
-                        onClick={() => openCounterModal(r)}
-                        className="adm-btn-primary"
-                      >
-                        Check-in quầy
-                      </button>
-                    )}
-                    {r.ticketStatus === 'ACTIVE' && r.checkinStatus === 'CHECKED_IN' && (
-                      <>
+                    </td>
+                    <td className="whitespace-nowrap text-xs text-slate-700">
+                      <div className="font-mono">
+                        <strong>{r.checkedBaggageCount}</strong> kiện ·{' '}
+                        <strong>{Number(r.checkedBaggageWeightKg || 0).toFixed(1)} kg</strong>
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                        {r.bagTagCode && <Badge tone="blue">{r.bagTagCode}</Badge>}
+                        {r.excessBaggageFee > 0 && (
+                          <Badge tone="amber">Quá cước {formatMoney(r.excessBaggageFee)}</Badge>
+                        )}
+                        {r.baggageOffloaded && <Badge tone="red">Đã bốc dỡ</Badge>}
+                        {r.checkinChannel && <Badge tone="gray">{r.checkinChannel}</Badge>}
+                      </div>
+                    </td>
+                    <td className="space-x-1 whitespace-nowrap text-right">
+                      {r.ticketStatus === 'ACTIVE' && r.checkinStatus === 'NOT_CHECKED_IN' && !isFlightClosed && (
                         <button
                           type="button"
                           disabled={busyId === r.id}
-                          onClick={() => handleBoard(r)}
-                          className="adm-btn-ok"
+                          onClick={() => openCounterModal(r)}
+                          className="occ-btn-primary"
                         >
-                          <IconCheck className="h-3.5 w-3.5" />
-                          <span>Lên tàu</span>
+                          Check-in quầy
                         </button>
-                        {r.checkedBaggageCount > 0 && !r.baggageOffloaded && (
+                      )}
+                      {r.ticketStatus === 'ACTIVE' && r.checkinStatus === 'CHECKED_IN' && (
+                        <>
                           <button
                             type="button"
                             disabled={busyId === r.id}
-                            onClick={() => handleOffloadBaggage(r)}
-                            className="adm-btn-danger"
-                            title="Bốc dỡ hành lý khỏi hầm tàu cho khách No-show"
+                            onClick={() => handleBoard(r)}
+                            className="occ-btn-ok"
                           >
-                            Bốc dỡ HL
+                            <IconCheck className="h-3.5 w-3.5" />
+                            <span>Lên tàu</span>
                           </button>
-                        )}
-                        {!isFlightClosed && (
-                          <button
-                            type="button"
-                            disabled={busyId === r.id}
-                            onClick={() => handleCancelCheckIn(r)}
-                            className="adm-btn-warn"
-                          >
-                            Hủy CI
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {r.checkinStatus === 'BOARDED' && (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                        <IconCheckCircle className="h-4 w-4" />
-                        Đã lên tàu
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                          {r.checkedBaggageCount > 0 && !r.baggageOffloaded && (
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleOffloadBaggage(r)}
+                              className="occ-btn-danger"
+                              title="Bốc dỡ hành lý khỏi hầm tàu cho khách No-show"
+                            >
+                              Bốc dỡ HL
+                            </button>
+                          )}
+                          {!isFlightClosed && (
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleCancelCheckIn(r)}
+                              className="occ-btn-warn"
+                            >
+                              Hủy CI
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {r.checkinStatus === 'BOARDED' && (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
+                          <IconCheckCircle className="h-4 w-4" />
+                          Đã lên tàu
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
               {records.length === 0 && !loading && (
                 <EmptyRow
                   colSpan={7}
@@ -917,187 +904,160 @@ export default function AirlineStaffCheckInPage({ user }) {
 
       {/* Modal Final Passenger Manifest */}
       {showManifestModal && manifestData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-          <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-vj-red">
-                  Vi Vu Air · Final Passenger Manifest (DCS)
-                </div>
-                <h3 className="text-xl font-extrabold text-slate-900">
-                  Chuyến {manifestData.flightNumber} ({manifestData.from} → {manifestData.to}) · {manifestData.flightDate}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Tàu bay: <strong>{manifestData.aircraftCode || '—'}</strong> · Cổng:{' '}
-                  <strong>{manifestData.gate || '—'}</strong> · Chốt lúc:{' '}
-                  <strong>{manifestData.flightClosedAt ? formatDateTime(manifestData.flightClosedAt) : '—'}</strong> bởi{' '}
-                  <strong>{manifestData.flightClosedBy || '—'}</strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowManifestModal(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <IconClose className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="my-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="text-slate-500">Tổng đặt / Lên tàu</div>
-                <div className="mt-1 text-lg font-extrabold text-slate-900">
-                  {manifestData.totalBoarded} / {manifestData.totalBooked}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="text-slate-500">No-show (Không lên tàu)</div>
-                <div className="mt-1 text-lg font-extrabold text-amber-700">{manifestData.totalNoShow}</div>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="text-slate-500">Hành lý trên tàu</div>
-                <div className="mt-1 text-lg font-extrabold text-sky-700">
-                  {manifestData.totalBaggagePieces} kiện · {manifestData.totalBaggageWeightKg} kg
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="text-slate-500">Quá cước / SSR</div>
-                <div className="mt-1 text-lg font-extrabold text-emerald-700">
-                  {formatMoney(manifestData.totalExcessBaggageFee)} · {manifestData.specialServiceCount} SSR
-                </div>
+        <OccModal
+          title={`Final Passenger Manifest · ${manifestData.flightNumber}`}
+          subtitle={`${manifestData.from} → ${manifestData.to} · ${manifestData.flightDate} · Tàu ${manifestData.aircraftCode || '—'} · Cổng ${manifestData.gate || '—'} · Chốt lúc ${manifestData.flightClosedAt ? formatDateTime(manifestData.flightClosedAt) : '—'} (${manifestData.flightClosedBy || '—'})`}
+          icon={<IconFile className="h-4 w-4" />}
+          maxWidth="max-w-4xl"
+          onClose={() => setShowManifestModal(false)}
+        >
+          <div className="mb-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="text-slate-500">Tổng đặt / Lên tàu</div>
+              <div className="mt-1 font-mono text-lg font-extrabold text-slate-900">
+                {manifestData.totalBoarded} / {manifestData.totalBooked}
               </div>
             </div>
-
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="adm-table text-xs">
-                <thead>
-                  <tr>
-                    <th>SEQ</th>
-                    <th>PNR</th>
-                    <th>Hành khách</th>
-                    <th>Ghế</th>
-                    <th>Trạng thái</th>
-                    <th>Hành lý / Bag Tag</th>
-                    <th>SSR</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(manifestData.manifest || []).map((r) => (
-                    <tr key={r.id}>
-                      <td className="font-mono font-bold">#{r.sequenceNumber || '—'}</td>
-                      <td className="font-bold text-vj-red">{r.bookingCode}</td>
-                      <td>
-                        <div className="font-semibold text-slate-900">{r.passengerName}</div>
-                        <div className="text-[10px] text-slate-500">{r.idNumber}</div>
-                      </td>
-                      <td className="font-bold">{r.seatNumber || '—'}</td>
-                      <td>
-                        <StatusBadge status={r.checkinStatus} />
-                      </td>
-                      <td>
-                        {r.checkedBaggageCount} kiện ({r.checkedBaggageWeightKg || 0}kg)
-                        {r.bagTagCode ? ` · ${r.bagTagCode}` : ''}
-                        {r.baggageOffloaded ? ' [ĐÃ BỐC DỠ]' : ''}
-                      </td>
-                      <td>{r.specialServiceCode !== 'NONE' ? <Badge tone="indigo">{r.specialServiceCode}</Badge> : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="text-slate-500">No-show</div>
+              <div className="mt-1 font-mono text-lg font-extrabold text-amber-800">{manifestData.totalNoShow}</div>
             </div>
-
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={exportManifestCsv} className="adm-btn-info">
-                <IconFile className="h-4 w-4" />
-                <span>Xuất file CSV</span>
-              </button>
-              <button type="button" onClick={() => window.print()} className="adm-btn-ghost">
-                <span>In Manifest</span>
-              </button>
-              <button type="button" onClick={() => setShowManifestModal(false)} className="adm-btn-primary">
-                Đóng
-              </button>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="text-slate-500">Hành lý trên tàu</div>
+              <div className="mt-1 font-mono text-lg font-extrabold text-[#1E3A8A]">
+                {manifestData.totalBaggagePieces} kiện · {manifestData.totalBaggageWeightKg} kg
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+              <div className="text-slate-500">Quá cước / SSR</div>
+              <div className="mt-1 font-mono text-lg font-extrabold text-emerald-800">
+                {formatMoney(manifestData.totalExcessBaggageFee)} · {manifestData.specialServiceCount} SSR
+              </div>
             </div>
           </div>
-        </div>
+
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="occ-table text-xs">
+              <thead>
+                <tr>
+                  <th>SEQ</th>
+                  <th>PNR</th>
+                  <th>Hành khách</th>
+                  <th>Ghế</th>
+                  <th>Trạng thái</th>
+                  <th>Hành lý / Bag Tag</th>
+                  <th>SSR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(manifestData.manifest || []).map((r) => (
+                  <tr key={r.id}>
+                    <td className="font-mono font-bold">#{r.sequenceNumber || '—'}</td>
+                    <td className="font-mono font-bold text-[#1E3A8A]">{r.bookingCode}</td>
+                    <td>
+                      <div className="font-semibold text-slate-900">{r.passengerName}</div>
+                      <div className="font-mono text-[10px] text-slate-500">{r.idNumber}</div>
+                    </td>
+                    <td className="font-mono font-bold">{r.seatNumber || '—'}</td>
+                    <td>
+                      <StatusBadge status={r.checkinStatus} />
+                    </td>
+                    <td className="font-mono">
+                      {r.checkedBaggageCount} kiện ({r.checkedBaggageWeightKg || 0}kg)
+                      {r.bagTagCode ? ` · ${r.bagTagCode}` : ''}
+                      {r.baggageOffloaded ? ' [ĐÃ BỐC DỠ]' : ''}
+                    </td>
+                    <td>{r.specialServiceCode !== 'NONE' ? <Badge tone="indigo">{r.specialServiceCode}</Badge> : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={exportManifestCsv} className="occ-btn-info">
+              <IconFile className="h-4 w-4" />
+              <span>Xuất file CSV</span>
+            </button>
+            <button type="button" onClick={() => window.print()} className="occ-btn-ghost">
+              <span>In Manifest</span>
+            </button>
+            <button type="button" onClick={() => setShowManifestModal(false)} className="occ-btn-primary">
+              Đóng
+            </button>
+          </div>
+        </OccModal>
       )}
 
       {/* Modal Thẻ lên máy bay (Boarding Pass) */}
       {boardingPass && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
-            <div className="bg-gradient-to-r from-vj-red to-orange-500 px-6 py-4 text-white">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-widest opacity-85">Vi Vu Air · Boarding Pass</div>
-                  <div className="text-xl font-extrabold">{boardingPass.flightNumber}</div>
-                </div>
-                <span className="rounded-lg bg-white/20 px-3 py-1 font-mono text-xs font-bold">
-                  {boardingPass.boardingPassCode}
-                </span>
+        <OccModal
+          title={`Boarding Pass · ${boardingPass.flightNumber}`}
+          subtitle={`Mã thẻ: ${boardingPass.boardingPassCode}`}
+          icon={<IconTicket className="h-4 w-4" />}
+          maxWidth="max-w-md"
+          onClose={() => setBoardingPass(null)}
+        >
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-xl bg-[#0B1736] px-5 py-4 text-white">
+              <div>
+                <div className="font-mono text-2xl font-extrabold">{boardingPass.from}</div>
+                <div className="text-[11px] text-sky-200">Khởi hành</div>
+              </div>
+              <IconPlane className="h-6 w-6 text-[#EA580C]" />
+              <div className="text-right">
+                <div className="font-mono text-2xl font-extrabold">{boardingPass.to}</div>
+                <div className="text-[11px] text-sky-200">Điểm đến</div>
               </div>
             </div>
-            <div className="space-y-4 p-6 text-sm">
-              <div className="flex items-center justify-between border-b border-dashed border-slate-200 pb-4">
-                <div>
-                  <div className="text-2xl font-extrabold text-slate-900">{boardingPass.from}</div>
-                  <div className="text-[11px] text-slate-500">Khởi hành</div>
-                </div>
-                <IconPlane className="h-6 w-6 text-vj-red" />
-                <div className="text-right">
-                  <div className="text-2xl font-extrabold text-slate-900">{boardingPass.to}</div>
-                  <div className="text-[11px] text-slate-500">Điểm đến</div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <div className="text-slate-500">Hành khách</div>
+                <div className="font-bold text-slate-900">{boardingPass.passengerName}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">Mã đặt chỗ (PNR)</div>
+                <div className="font-mono font-bold text-[#1E3A8A]">{boardingPass.bookingCode}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">Ghế / Cổng</div>
+                <div className="font-mono font-bold text-slate-900">
+                  {boardingPass.seatNumber} · Cổng {boardingPass.gate || 'G01'}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <div className="text-slate-400">Hành khách</div>
-                  <div className="font-bold text-slate-900">{boardingPass.passengerName}</div>
-                </div>
-                <div>
-                  <div className="text-slate-400">Mã đặt chỗ (PNR)</div>
-                  <div className="font-bold text-vj-red">{boardingPass.bookingCode}</div>
-                </div>
-                <div>
-                  <div className="text-slate-400">Ghế / Cổng</div>
-                  <div className="font-bold text-slate-900">
-                    {boardingPass.seatNumber} · Cổng {boardingPass.gate || 'G01'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-400">Giờ lên máy bay</div>
-                  <div className="font-bold text-slate-900">{formatDateTime(boardingPass.boardingTime)}</div>
-                </div>
-                <div>
-                  <div className="text-slate-400">SEQ / Hỗ trợ SSR</div>
-                  <div className="font-bold text-slate-900">
-                    #{boardingPass.sequenceNumber || 1} · {boardingPass.specialServiceCode || 'NONE'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-400">Hành lý / Bag Tag</div>
-                  <div className="font-bold text-slate-900">
-                    {boardingPass.checkedBaggageCount} kiện ({boardingPass.checkedBaggageWeightKg || 0}kg)
-                    {boardingPass.bagTagCode ? ` · ${boardingPass.bagTagCode}` : ''}
-                  </div>
+              <div>
+                <div className="text-slate-500">Giờ lên máy bay</div>
+                <div className="font-mono font-bold text-slate-900">{formatDateTime(boardingPass.boardingTime)}</div>
+              </div>
+              <div>
+                <div className="text-slate-500">SEQ / Hỗ trợ SSR</div>
+                <div className="font-mono font-bold text-slate-900">
+                  #{boardingPass.sequenceNumber || 1} · {boardingPass.specialServiceCode || 'NONE'}
                 </div>
               </div>
-              {boardingPass.excessBaggageFee > 0 && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-                  Phí hành lý quá cước đã tính: {formatMoney(boardingPass.excessBaggageFee)}
+              <div>
+                <div className="text-slate-500">Hành lý / Bag Tag</div>
+                <div className="font-mono font-bold text-slate-900">
+                  {boardingPass.checkedBaggageCount} kiện ({boardingPass.checkedBaggageWeightKg || 0}kg)
+                  {boardingPass.bagTagCode ? ` · ${boardingPass.bagTagCode}` : ''}
                 </div>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => window.print()} className="adm-btn-ghost">
-                  <span>In thẻ</span>
-                </button>
-                <button type="button" onClick={() => setBoardingPass(null)} className="adm-btn-primary">
-                  Đóng
-                </button>
               </div>
+            </div>
+            {boardingPass.excessBaggageFee > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+                Phí hành lý quá cước đã tính: <strong className="font-mono">{formatMoney(boardingPass.excessBaggageFee)}</strong>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+              <button type="button" onClick={() => window.print()} className="occ-btn-ghost">
+                <span>In thẻ</span>
+              </button>
+              <button type="button" onClick={() => setBoardingPass(null)} className="occ-btn-primary">
+                Đóng
+              </button>
             </div>
           </div>
-        </div>
+        </OccModal>
       )}
     </div>
   );

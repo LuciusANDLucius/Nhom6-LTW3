@@ -7,7 +7,6 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconClock,
-  IconClose,
   IconEdit,
   IconPlane,
   IconPlus,
@@ -16,10 +15,11 @@ import {
   IconSliders,
   IconTrash,
 } from '../../components/adminIcons';
-import { Badge, EmptyRow, Notice, StatCard, StatusBadge, durationText } from '../../components/adminUi';
+import { Badge, EmptyRow, Notice, StatusBadge, durationText } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
 import AirlineOperationModal from './AirlineOperationModal';
 import AirlineSwapAircraftModal from './AirlineSwapAircraftModal';
+import { OccKpiCard, OccModal, TableSkeleton } from './AirlineUi';
 
 const todayIso = () => new Date().toLocaleDateString('sv-SE');
 const flightDateOf = (flight) => (flight.flightId || '').slice(-10);
@@ -35,6 +35,12 @@ const MAINT_TYPES = [
   { id: 'C_CHECK', label: 'C-Check (Đại tu kỹ thuật)' },
   { id: 'AOG_REPAIR', label: 'AOG Repair (Sửa chữa khẩn cấp)' },
 ];
+
+function turnaroundMinutes(prevLeg, currLeg) {
+  if (!prevLeg || !currLeg || !prevLeg.arrivalTime || !currLeg.departureTime) return null;
+  const diff = Math.round((new Date(currLeg.departureTime) - new Date(prevLeg.arrivalTime)) / 60000);
+  return Number.isFinite(diff) ? diff : null;
+}
 
 function AircraftFormModal({ initial, saving, onSave, onClose }) {
   const editing = Boolean(initial);
@@ -73,86 +79,83 @@ function AircraftFormModal({ initial, saving, onSave, onClose }) {
     });
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-lg font-extrabold text-slate-900">
-            {editing ? `Cập nhật tàu bay ${initial.code}` : 'Thêm tàu bay mới vào đội bay'}
-          </h3>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-            <IconClose className="h-4 w-4" />
-          </button>
-        </div>
-        <form onSubmit={submit} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="adm-label">Số đăng bạ tàu bay</label>
-              <input
-                type="text"
-                required
-                disabled={editing}
-                value={form.code}
-                onChange={set('code')}
-                placeholder="VN-A607"
-                className="adm-input w-full uppercase disabled:bg-slate-100"
-              />
-            </div>
-            <div>
-              <label className="adm-label">Căn cứ (Home Base)</label>
-              <select value={form.homeBase} onChange={set('homeBase')} className="adm-input w-full">
-                <option value="SGN">SGN · Tân Sơn Nhất</option>
-                <option value="HAN">HAN · Nội Bài</option>
-                <option value="DAD">DAD · Đà Nẵng</option>
-                <option value="PQC">PQC · Phú Quốc</option>
-              </select>
-            </div>
-          </div>
+    <OccModal
+      title={editing ? `Cập nhật hồ sơ tàu bay ${initial.code}` : 'Thêm tàu bay mới vào đội bay'}
+      subtitle="Cấu hình số đăng bạ, căn cứ, ghế Thương gia/Phổ thông và trạng thái kỹ thuật."
+      icon={<IconPlane className="h-4 w-4" />}
+      maxWidth="max-w-md"
+      onClose={onClose}
+    >
+      <form onSubmit={submit} className="space-y-3.5">
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="adm-label">Dòng máy bay</label>
+            <label className="occ-label">Số đăng bạ</label>
             <input
               type="text"
               required
-              value={form.aircraftType}
-              onChange={set('aircraftType')}
-              placeholder="Airbus A321neo / Boeing 787-9"
-              className="adm-input w-full"
+              autoFocus={!editing}
+              disabled={editing}
+              value={form.code}
+              onChange={set('code')}
+              placeholder="VN-A607"
+              className="occ-input w-full font-mono uppercase"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="adm-label">Ghế Thương gia</label>
-              <input type="number" min="0" required value={form.businessSeats} onChange={set('businessSeats')} className="adm-input w-full" />
-            </div>
-            <div>
-              <label className="adm-label">Ghế Phổ thông</label>
-              <input type="number" min="1" required value={form.economySeats} onChange={set('economySeats')} className="adm-input w-full" />
-            </div>
-          </div>
           <div>
-            <label className="adm-label">Trạng thái kỹ thuật</label>
-            <select value={form.status} onChange={set('status')} className="adm-input w-full">
-              {AIRCRAFT_STATUSES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
+            <label className="occ-label">Căn cứ (Home Base)</label>
+            <select value={form.homeBase} onChange={set('homeBase')} className="occ-input w-full">
+              <option value="SGN">SGN · Tân Sơn Nhất</option>
+              <option value="HAN">HAN · Nội Bài</option>
+              <option value="DAD">DAD · Đà Nẵng</option>
+              <option value="PQC">PQC · Phú Quốc</option>
             </select>
           </div>
+        </div>
+        <div>
+          <label className="occ-label">Dòng máy bay</label>
+          <input
+            type="text"
+            required
+            value={form.aircraftType}
+            onChange={set('aircraftType')}
+            placeholder="Airbus A321neo / Boeing 787-9"
+            className="occ-input w-full"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="adm-label">Ghi chú kỹ thuật</label>
-            <input type="text" value={form.note} onChange={set('note')} placeholder="VD: Bổ sung đội bay cao điểm Tết" className="adm-input w-full" />
+            <label className="occ-label">Ghế Thương gia</label>
+            <input type="number" min="0" required value={form.businessSeats} onChange={set('businessSeats')} className="occ-input w-full font-mono" />
           </div>
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-            <button type="button" onClick={onClose} className="adm-btn-ghost px-4 py-2 text-sm">
-              Hủy
-            </button>
-            <button type="submit" disabled={saving} className="adm-btn-primary px-4 py-2 text-sm">
-              {saving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Thêm tàu bay'}
-            </button>
+          <div>
+            <label className="occ-label">Ghế Phổ thông</label>
+            <input type="number" min="1" required value={form.economySeats} onChange={set('economySeats')} className="occ-input w-full font-mono" />
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+        <div>
+          <label className="occ-label">Trạng thái kỹ thuật</label>
+          <select value={form.status} onChange={set('status')} className="occ-input w-full">
+            {AIRCRAFT_STATUSES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="occ-label">Ghi chú kỹ thuật</label>
+          <input type="text" value={form.note} onChange={set('note')} placeholder="VD: Bổ sung đội bay cao điểm Tết" className="occ-input w-full" />
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          <button type="button" onClick={onClose} className="occ-btn-ghost px-4 py-2 text-xs">
+            Hủy
+          </button>
+          <button type="submit" disabled={saving} className="occ-btn-primary px-4 py-2 text-xs">
+            {saving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Thêm tàu bay'}
+          </button>
+        </div>
+      </form>
+    </OccModal>
   );
 }
 
@@ -169,7 +172,7 @@ export default function AirlineFleetPage({
   const [adminFleet, setAdminFleet] = useState([]);
   const [maintList, setMaintList] = useState([]);
   const [selectedCode, setSelectedCode] = useState(initialAircraft || 'VN-A601');
-  const [viewMode, setViewMode] = useState(initialView || 'daily'); // 'daily' | 'monthly' | 'manage'
+  const [viewMode, setViewMode] = useState(initialView || 'daily');
   const [date, setDate] = useState(() => initialDate || todayIso());
   const [month, setMonth] = useState(() => initialMonth || todayIso().slice(0, 7));
 
@@ -182,7 +185,7 @@ export default function AirlineFleetPage({
 
   const [opModalFlight, setOpModalFlight] = useState(null);
   const [swapModalFlight, setSwapModalFlight] = useState(null);
-  const [aircraftModal, setAircraftModal] = useState(null); // null | { mode: 'create' } | { mode: 'edit', aircraft }
+  const [aircraftModal, setAircraftModal] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const [maintForm, setMaintForm] = useState({
@@ -352,7 +355,7 @@ export default function AirlineFleetPage({
         type: conflicts.length > 0 ? 'warning' : 'success',
         text:
           conflicts.length > 0
-            ? `Đã lưu lịch bảo dưỡng cho ${selectedCode}. Cảnh báo: có ${conflicts.length} chuyến bay trùng khung giờ cần thực hiện Đổi tàu bay (Aircraft Swap)!`
+            ? `Đã lưu lịch bảo dưỡng cho ${selectedCode}. Cảnh báo: có ${conflicts.length} chuyến trùng khung giờ cần Aircraft Swap!`
             : `Đã lưu lịch bảo dưỡng ${maintForm.maintenanceType} cho ${selectedCode}.`,
       });
       setMaintForm((prev) => ({ ...prev, note: '' }));
@@ -395,49 +398,58 @@ export default function AirlineFleetPage({
     return [...Array(leadingBlanks).fill(null), ...days];
   }, [monthlyData]);
 
+  const dailyLegs = dailyData?.legs || [];
+
   return (
     <div className="space-y-5">
       {notice && (
-        <Notice type={notice.type} onClose={() => setNotice(null)}>
-          {notice.text}
-        </Notice>
+        <div aria-live="polite">
+          <Notice type={notice.type} onClose={() => setNotice(null)}>
+            {notice.text}
+          </Notice>
+        </div>
       )}
 
-      {/* Chọn tàu bay */}
+      {/* Thanh chọn tàu bay theo số đăng bạ */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {fleet.map((a) => {
           const active = a.aircraftCode === selectedCode;
           const acStatus = a.status || 'ACTIVE';
+          const dotColor =
+            acStatus === 'AOG' ? 'bg-rose-500' : acStatus === 'MAINTENANCE' ? 'bg-amber-500' : 'bg-emerald-500';
           return (
             <button
               key={a.aircraftCode}
               type="button"
               onClick={() => setSelectedCode(a.aircraftCode)}
-              className={`rounded-2xl border p-3.5 text-left transition ${
+              className={`cursor-pointer rounded-xl border p-3.5 text-left transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
                 active
-                  ? 'border-vj-red bg-red-50/70 shadow-md shadow-red-900/10'
+                  ? 'border-[#1E3A8A] bg-[#EFF6FF] shadow-sm ring-1 ring-[#1E3A8A]/20'
                   : acStatus === 'AOG'
                   ? 'border-rose-300 bg-rose-50/40 hover:border-rose-400'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
+                  : 'border-[#D9E2EC] bg-white hover:border-slate-400'
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className={`text-sm font-extrabold ${active ? 'text-vj-red' : 'text-slate-900'}`}>
+                <span className="flex items-center gap-1.5 font-mono text-sm font-extrabold text-[#1E3A8A]">
+                  <span className={`h-2 w-2 rounded-full ${dotColor}`} aria-hidden="true" />
                   {a.aircraftCode}
                 </span>
-                <span className="text-[10px] font-bold text-slate-400">{a.homeBase}</span>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                  {a.homeBase}
+                </span>
               </div>
-              <div className="mt-0.5 truncate text-[11px] text-slate-500">{a.aircraftType}</div>
+              <div className="mt-1 truncate text-[11px] font-medium text-slate-600">{a.aircraftType}</div>
               <div className="mt-2 flex items-center justify-between gap-1 text-[11px]">
                 {acStatus !== 'ACTIVE' ? (
                   <StatusBadge status={acStatus} />
                 ) : (
                   <>
-                    <span className="font-semibold text-slate-700">{a.legsOnDate} chặng</span>
+                    <span className="font-mono font-semibold text-slate-800">{a.legsOnDate} chặng</span>
                     {a.delayedLegs > 0 ? (
-                      <span className="font-bold text-amber-600">{a.delayedLegs} trễ</span>
+                      <span className="font-bold text-amber-700">{a.delayedLegs} trễ</span>
                     ) : (
-                      <span className="font-semibold text-emerald-600">Đúng giờ</span>
+                      <span className="font-semibold text-emerald-700">Đúng giờ</span>
                     )}
                   </>
                 )}
@@ -448,13 +460,17 @@ export default function AirlineFleetPage({
       </div>
 
       {/* Thanh chuyển chế độ Ngày / Tháng / Quản lý Đội bay & Bảo dưỡng */}
-      <div className="adm-card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
+      <div className="occ-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1" role="tablist">
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'daily'}
             onClick={() => setViewMode('daily')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-              viewMode === 'daily' ? 'bg-vj-red text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            className={`occ-pill-tab ${
+              viewMode === 'daily'
+                ? 'bg-[#1E3A8A] text-white shadow-sm'
+                : 'bg-transparent text-slate-700 hover:bg-white/80 hover:text-slate-950'
             }`}
           >
             <IconCalendar className="h-3.5 w-3.5" />
@@ -462,9 +478,13 @@ export default function AirlineFleetPage({
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'monthly'}
             onClick={() => setViewMode('monthly')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-              viewMode === 'monthly' ? 'bg-vj-red text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            className={`occ-pill-tab ${
+              viewMode === 'monthly'
+                ? 'bg-[#1E3A8A] text-white shadow-sm'
+                : 'bg-transparent text-slate-700 hover:bg-white/80 hover:text-slate-950'
             }`}
           >
             <IconCalendar className="h-3.5 w-3.5" />
@@ -472,20 +492,29 @@ export default function AirlineFleetPage({
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'manage'}
             onClick={() => setViewMode('manage')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-              viewMode === 'manage' ? 'bg-vj-red text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            className={`occ-pill-tab ${
+              viewMode === 'manage'
+                ? 'bg-[#1E3A8A] text-white shadow-sm'
+                : 'bg-transparent text-slate-700 hover:bg-white/80 hover:text-slate-950'
             }`}
           >
             <IconShield className="h-3.5 w-3.5" />
-            <span>Đội bay & Bảo dưỡng</span>
+            <span>Đội bay &amp; Bảo dưỡng</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {viewMode === 'daily' && (
-            <div className="flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
-              <button type="button" onClick={() => shiftDate(-1)} className="px-2 py-1.5 text-slate-500 hover:bg-slate-100">
+            <div className="flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white">
+              <button
+                type="button"
+                aria-label="Ngày trước"
+                onClick={() => shiftDate(-1)}
+                className="cursor-pointer px-2 py-2 text-slate-600 hover:bg-slate-100"
+              >
                 <IconChevronLeft className="h-4 w-4" />
               </button>
               <input
@@ -493,16 +522,26 @@ export default function AirlineFleetPage({
                 value={date}
                 max="2027-02-10"
                 onChange={(e) => setDate(e.target.value)}
-                className="border-x border-slate-200 px-2 py-1.5 text-sm focus:outline-none"
+                className="border-x border-slate-200 px-2.5 py-1.5 font-mono text-xs focus:outline-none"
               />
-              <button type="button" onClick={() => shiftDate(1)} className="px-2 py-1.5 text-slate-500 hover:bg-slate-100">
+              <button
+                type="button"
+                aria-label="Ngày sau"
+                onClick={() => shiftDate(1)}
+                className="cursor-pointer px-2 py-2 text-slate-600 hover:bg-slate-100"
+              >
                 <IconChevronRight className="h-4 w-4" />
               </button>
             </div>
           )}
           {viewMode === 'monthly' && (
-            <div className="flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm">
-              <button type="button" onClick={() => shiftMonth(-1)} className="px-2 py-1.5 text-slate-500 hover:bg-slate-100">
+            <div className="flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white">
+              <button
+                type="button"
+                aria-label="Tháng trước"
+                onClick={() => shiftMonth(-1)}
+                className="cursor-pointer px-2 py-2 text-slate-600 hover:bg-slate-100"
+              >
                 <IconChevronLeft className="h-4 w-4" />
               </button>
               <input
@@ -510,25 +549,26 @@ export default function AirlineFleetPage({
                 value={month}
                 max="2027-02"
                 onChange={(e) => setMonth(e.target.value)}
-                className="border-x border-slate-200 px-2 py-1.5 text-sm focus:outline-none"
+                className="border-x border-slate-200 px-2.5 py-1.5 font-mono text-xs focus:outline-none"
               />
-              <button type="button" onClick={() => shiftMonth(1)} className="px-2 py-1.5 text-slate-500 hover:bg-slate-100">
+              <button
+                type="button"
+                aria-label="Tháng sau"
+                onClick={() => shiftMonth(1)}
+                className="cursor-pointer px-2 py-2 text-slate-600 hover:bg-slate-100"
+              >
                 <IconChevronRight className="h-4 w-4" />
               </button>
             </div>
           )}
           {viewMode === 'manage' && isAdmin && (
-            <button
-              type="button"
-              onClick={() => setAircraftModal({ mode: 'create' })}
-              className="adm-btn-primary"
-            >
+            <button type="button" onClick={() => setAircraftModal({ mode: 'create' })} className="occ-btn-primary">
               <IconPlus className="h-4 w-4" />
               <span>Thêm tàu bay</span>
             </button>
           )}
-          <button type="button" onClick={loadSchedule} disabled={loading} className="adm-btn-ghost">
-            <IconRefresh className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-vj-red' : ''}`} />
+          <button type="button" onClick={loadSchedule} disabled={loading} className="occ-btn-ghost">
+            <IconRefresh className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-[#1E3A8A]' : ''}`} />
             <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
           </button>
         </div>
@@ -538,136 +578,145 @@ export default function AirlineFleetPage({
       {viewMode === 'daily' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <StatCard
+            <OccKpiCard
+              accent="navy"
               icon={<IconPlane className="h-5 w-5" />}
               label="Tàu bay đang xem"
               value={dailyData?.aircraftCode || selectedCode}
               sub={dailyData?.aircraftType || '—'}
             />
-            <StatCard
+            <OccKpiCard
+              accent="sky"
               icon={<IconCalendar className="h-5 w-5" />}
-              tone="indigo"
               label={`Số chặng ngày ${date}`}
-              value={dailyData?.totalLegs ?? 0}
-              sub="Chuỗi chặng liên tiếp (quay đầu ≥ 35p)"
+              value={`${dailyData?.totalLegs ?? 0} chặng`}
+              sub="Chuỗi xoay vòng khép kín (quay đầu ≥ 35p)"
             />
-            <StatCard
+            <OccKpiCard
+              accent="amber"
               icon={<IconClock className="h-5 w-5" />}
-              tone="amber"
-              label="Delay / Hủy"
+              label="Trễ / Hủy"
               value={`${dailyData?.delayedLegs ?? 0} / ${dailyData?.cancelledLegs ?? 0}`}
-              sub={dailyData?.delayedLegs ? 'Có chặng bị trễ' : 'Không có chặng trễ'}
+              sub={dailyData?.delayedLegs ? 'Có chặng bị trễ giờ' : 'Tất cả chặng đúng giờ'}
             />
-            <StatCard
+            <OccKpiCard
+              accent="green"
               icon={<IconSliders className="h-5 w-5" />}
-              tone="green"
               label="Tiến trình hiện tại"
               value={dailyData?.activeOperationPhaseLabel || 'Đã lên lịch'}
-              sub={dailyData?.activeFlightNumber ? `Chuyến ${dailyData.activeFlightNumber}` : '—'}
+              sub={dailyData?.activeFlightNumber ? `Chuyến ${dailyData.activeFlightNumber}` : 'Chưa vào khai thác'}
             />
           </div>
 
-          <div className="adm-card overflow-hidden">
+          <div className="occ-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="adm-table">
+              <table className="occ-table">
                 <thead>
                   <tr>
                     <th>Chặng</th>
                     <th>Số hiệu</th>
                     <th>Hành trình</th>
                     <th>Lịch / Thực tế (ATD/ATA)</th>
-                    <th>Thời lượng</th>
+                    <th>Quay đầu</th>
                     <th>Cổng</th>
                     <th>Trạng thái / Delay</th>
-                    <th>Tiến trình khai thác</th>
-                    {canOperate && <th className="text-right">Điều hành OCC</th>}
+                    <th>Tiến trình OCC</th>
+                    {canOperate && <th className="text-right">Điều hành</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {(dailyData?.legs || []).map((leg) => (
-                    <tr key={leg.flightId}>
-                      <td className="whitespace-nowrap">
-                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-extrabold text-slate-700">
-                          {leg.legSequence || '—'}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <span className="rounded-md bg-red-50 px-2.5 py-1 font-bold text-vj-red">
-                          {leg.flightNumber}
-                        </span>
-                        {leg.publishStatus === 'DRAFT' && (
-                          <div className="mt-1">
-                            <StatusBadge status="DRAFT" />
-                          </div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap font-semibold text-slate-900">
-                        {leg.from} → {leg.to}
-                      </td>
-                      <td className="whitespace-nowrap text-xs text-slate-600">
-                        <div>Đi: {formatDateTime(leg.departureTime)}</div>
-                        <div>Đến: {formatDateTime(leg.arrivalTime)}</div>
-                        {(leg.actualDepartureTime || leg.actualArrivalTime) && (
-                          <div className="mt-0.5 text-[10px] font-semibold text-sky-700">
-                            {leg.actualDepartureTime ? `ATD ${leg.actualDepartureTime.slice(11, 16)}` : ''}
-                            {leg.actualArrivalTime ? ` · ATA ${leg.actualArrivalTime.slice(11, 16)}` : ''}
-                          </div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap text-xs text-slate-600">
-                        {durationText(leg.departureTime, leg.arrivalTime)}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <Badge tone="gray">{leg.gate || '—'}</Badge>
-                      </td>
-                      <td>
-                        <StatusBadge status={leg.status} />
-                        {leg.delayed && leg.delayMinutes > 0 && (
-                          <div className="mt-0.5 text-[11px] font-semibold text-amber-700">
-                            Trễ {leg.delayMinutes}p {leg.delayCode ? `· ${leg.delayCode}` : ''}
-                          </div>
-                        )}
-                        {leg.statusReason && (
-                          <div className="mt-0.5 max-w-[200px] text-[11px] text-slate-500">{leg.statusReason}</div>
-                        )}
-                      </td>
-                      <td>
-                        <StatusBadge status={leg.operationPhase} label={leg.operationPhaseLabel} />
-                        {leg.operationNote && (
-                          <div className="mt-0.5 max-w-[200px] text-[11px] text-slate-500">{leg.operationNote}</div>
-                        )}
-                      </td>
-                      {canOperate && (
-                        <td className="space-x-1.5 whitespace-nowrap text-right">
-                          {leg.status !== 'CANCELLED' ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => setOpModalFlight(leg)}
-                                className="adm-btn-info"
-                              >
-                                <IconSliders className="h-3.5 w-3.5" />
-                                <span>Tiến trình</span>
-                              </button>
-                              {!['DEPARTING', 'IN_FLIGHT', 'LANDED'].includes(leg.operationPhase) && !leg.flightClosed && (
-                                <button
-                                  type="button"
-                                  onClick={() => setSwapModalFlight(leg)}
-                                  className="adm-btn-ghost"
-                                >
-                                  <IconRefresh className="h-3.5 w-3.5" />
-                                  <span>Đổi tàu</span>
-                                </button>
+                  {loading && dailyLegs.length === 0 ? (
+                    <TableSkeleton cols={canOperate ? 9 : 8} rows={5} />
+                  ) : (
+                    dailyLegs.map((leg, idx) => {
+                      const gap = idx > 0 ? turnaroundMinutes(dailyLegs[idx - 1], leg) : null;
+                      return (
+                        <tr key={leg.flightId}>
+                          <td className="whitespace-nowrap">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-slate-100 font-mono text-xs font-extrabold text-slate-800">
+                              #{leg.legSequence || idx + 1}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <span className="occ-code">{leg.flightNumber}</span>
+                            {leg.publishStatus === 'DRAFT' && (
+                              <div className="mt-1">
+                                <StatusBadge status="DRAFT" />
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap font-mono font-bold text-slate-900">
+                            {leg.from} → {leg.to}
+                            <div className="font-sans text-[11px] font-normal text-slate-500">
+                              {durationText(leg.departureTime, leg.arrivalTime)}
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap font-mono text-xs text-slate-700 tabular-nums">
+                            <div>Đi: {formatDateTime(leg.departureTime)}</div>
+                            <div>Đến: {formatDateTime(leg.arrivalTime)}</div>
+                            {(leg.actualDepartureTime || leg.actualArrivalTime) && (
+                              <div className="mt-0.5 text-[10px] font-bold text-[#1E3A8A]">
+                                {leg.actualDepartureTime ? `ATD ${leg.actualDepartureTime.slice(11, 16)}` : ''}
+                                {leg.actualArrivalTime ? ` · ATA ${leg.actualArrivalTime.slice(11, 16)}` : ''}
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap text-xs">
+                            {gap === null ? (
+                              <span className="text-slate-400">Khởi đầu</span>
+                            ) : gap < 35 ? (
+                              <Badge tone="red">Vi phạm {gap}p</Badge>
+                            ) : gap < 50 ? (
+                              <Badge tone="amber">Sát giờ {gap}p</Badge>
+                            ) : (
+                              <Badge tone="green">Đủ {gap}p</Badge>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <Badge tone="gray">{leg.gate || '—'}</Badge>
+                          </td>
+                          <td>
+                            <StatusBadge status={leg.status} />
+                            {leg.delayed && leg.delayMinutes > 0 && (
+                              <div className="mt-0.5 font-mono text-[11px] font-bold text-amber-800">
+                                +{leg.delayMinutes}p {leg.delayCode ? `[${leg.delayCode}]` : ''}
+                              </div>
+                            )}
+                            {leg.statusReason && (
+                              <div className="mt-0.5 max-w-[200px] text-[11px] text-slate-500">{leg.statusReason}</div>
+                            )}
+                          </td>
+                          <td>
+                            <StatusBadge status={leg.operationPhase} label={leg.operationPhaseLabel} />
+                            {leg.operationNote && (
+                              <div className="mt-0.5 max-w-[200px] text-[11px] text-slate-500">{leg.operationNote}</div>
+                            )}
+                          </td>
+                          {canOperate && (
+                            <td className="space-x-1.5 whitespace-nowrap text-right">
+                              {leg.status !== 'CANCELLED' ? (
+                                <>
+                                  <button type="button" onClick={() => setOpModalFlight(leg)} className="occ-btn-info">
+                                    <IconSliders className="h-3.5 w-3.5" />
+                                    <span>Tiến trình</span>
+                                  </button>
+                                  {!['DEPARTING', 'IN_FLIGHT', 'LANDED'].includes(leg.operationPhase) && !leg.flightClosed && (
+                                    <button type="button" onClick={() => setSwapModalFlight(leg)} className="occ-btn-ghost">
+                                      <IconRefresh className="h-3.5 w-3.5" />
+                                      <span>Đổi tàu</span>
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-xs text-slate-400">Đã hủy</span>
                               )}
-                            </>
-                          ) : (
-                            <span className="text-xs text-slate-400">Đã hủy</span>
+                            </td>
                           )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                  {(!dailyData?.legs || dailyData.legs.length === 0) && !loading && (
+                        </tr>
+                      );
+                    })
+                  )}
+                  {dailyLegs.length === 0 && !loading && (
                     <EmptyRow
                       colSpan={canOperate ? 9 : 8}
                       icon={<IconPlane className="h-5 w-5" />}
@@ -685,43 +734,44 @@ export default function AirlineFleetPage({
       {viewMode === 'monthly' && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <StatCard
+            <OccKpiCard
+              accent="navy"
               icon={<IconCalendar className="h-5 w-5" />}
               label={`Tháng ${month} · ${selectedCode}`}
               value={`${monthlyData?.totalLegs ?? 0} chặng`}
-              sub={`${monthlyData?.totalDaysWithFlights ?? 0} ngày có lịch bay`}
+              sub={`${monthlyData?.totalDaysWithFlights ?? 0} ngày khai thác`}
             />
-            <StatCard
+            <OccKpiCard
+              accent="sky"
               icon={<IconClock className="h-5 w-5" />}
-              tone="indigo"
-              label="Tổng giờ khai thác"
+              label="Tổng giờ bay"
               value={`${monthlyData?.totalFlightHours ?? 0} giờ`}
               sub={`${monthlyData?.totalFlightMinutes ?? 0} phút bay`}
             />
-            <StatCard
+            <OccKpiCard
+              accent="green"
               icon={<IconCheckCircle className="h-5 w-5" />}
-              tone="green"
               label="Tỉ lệ đúng giờ (OTP)"
               value={`${monthlyData?.onTimeRate ?? 100}%`}
               sub={`${monthlyData?.scheduledLegs ?? 0} chặng đúng giờ`}
             />
-            <StatCard
+            <OccKpiCard
+              accent="amber"
               icon={<IconAlert className="h-5 w-5" />}
-              tone="amber"
               label="Chặng trễ / hủy"
               value={`${monthlyData?.delayedLegs ?? 0} / ${monthlyData?.cancelledLegs ?? 0}`}
               sub={monthlyData?.aircraftType || '—'}
             />
           </div>
 
-          <div className="adm-card p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
-                Lịch khai thác tháng {month} của máy bay {selectedCode}
+          <div className="occ-card p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Lịch khai thác tháng {month} · tàu bay <span className="font-mono text-[#1E3A8A]">{selectedCode}</span>
               </h3>
-              <span className="text-xs text-slate-500">Bấm vào từng ngày để xem chi tiết các chặng</span>
+              <span className="text-xs text-slate-500">Bấm vào một ngày để xem chi tiết chuỗi chặng bên dưới</span>
             </div>
-            <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold uppercase text-slate-400">
+            <div className="grid grid-cols-7 gap-2 text-center font-mono text-[11px] font-bold uppercase text-slate-500">
               {WEEKDAYS.map((w) => (
                 <div key={w} className="py-1">
                   {w}
@@ -730,7 +780,7 @@ export default function AirlineFleetPage({
             </div>
             <div className="mt-1 grid grid-cols-7 gap-2">
               {calendarCells.map((cell, idx) => {
-                if (!cell) return <div key={`blank-${idx}`} className="h-20 rounded-xl bg-slate-50/40" />;
+                if (!cell) return <div key={`blank-${idx}`} className="h-20 rounded-lg bg-slate-50/50" />;
                 const isSelected = selectedMonthDay?.date === cell.date;
                 const hasFlights = cell.totalLegs > 0;
                 const hrs = Math.round((cell.totalFlightMinutes / 60) * 10) / 10;
@@ -739,47 +789,41 @@ export default function AirlineFleetPage({
                     key={cell.date}
                     type="button"
                     onClick={() => setSelectedMonthDay(cell)}
-                    className={`flex min-h-[86px] flex-col justify-between rounded-xl border p-2.5 text-left transition ${
+                    className={`flex min-h-[84px] cursor-pointer flex-col justify-between rounded-lg border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
                       isSelected
-                        ? 'border-vj-red bg-red-50/70 ring-2 ring-vj-red/20'
+                        ? 'border-[#1E3A8A] bg-[#EFF6FF] ring-1 ring-[#1E3A8A]/20'
                         : hasFlights
-                        ? 'border-slate-200 bg-white hover:border-slate-300'
-                        : 'border-slate-100 bg-slate-50/70 text-slate-400'
+                        ? 'border-[#D9E2EC] bg-white hover:border-slate-400'
+                        : 'border-slate-100 bg-slate-50 text-slate-400'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className={`text-xs font-extrabold ${isSelected ? 'text-vj-red' : 'text-slate-800'}`}>
+                      <span className={`font-mono text-xs font-extrabold ${isSelected ? 'text-[#1E3A8A]' : 'text-slate-800'}`}>
                         {cell.date.slice(8, 10)}
                       </span>
                       {hasFlights && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                          {cell.totalLegs} chặng
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                          {cell.totalLegs} ch
                         </span>
                       )}
                     </div>
                     {hasFlights ? (
-                      <div className="space-y-0.5 text-[10px]">
-                        <div className="font-medium text-slate-500">{hrs} giờ bay</div>
+                      <div className="space-y-1 text-[10px]">
+                        <div className="font-mono font-medium text-slate-500">{hrs}h bay</div>
                         <div className="flex flex-wrap gap-1">
                           {cell.delayedLegs > 0 && (
-                            <span className="rounded bg-amber-100 px-1 font-semibold text-amber-800">
-                              {cell.delayedLegs} trễ
-                            </span>
+                            <span className="rounded bg-amber-100 px-1 font-bold text-amber-900">{cell.delayedLegs} trễ</span>
                           )}
                           {cell.cancelledLegs > 0 && (
-                            <span className="rounded bg-red-100 px-1 font-semibold text-red-700">
-                              {cell.cancelledLegs} hủy
-                            </span>
+                            <span className="rounded bg-rose-100 px-1 font-bold text-rose-800">{cell.cancelledLegs} hủy</span>
                           )}
                           {cell.delayedLegs === 0 && cell.cancelledLegs === 0 && (
-                            <span className="rounded bg-emerald-100 px-1 font-semibold text-emerald-700">
-                              Đúng giờ
-                            </span>
+                            <span className="rounded bg-emerald-100 px-1 font-bold text-emerald-800">Đúng giờ</span>
                           )}
                         </div>
                       </div>
                     ) : (
-                      <div className="text-[10px] text-slate-400">Nghỉ / bảo dưỡng</div>
+                      <div className="text-[10px] text-slate-400">Nghỉ / Bảo dưỡng</div>
                     )}
                   </button>
                 );
@@ -788,15 +832,13 @@ export default function AirlineFleetPage({
           </div>
 
           {selectedMonthDay && (
-            <div className="adm-card overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
+            <div className="occ-card overflow-hidden">
+              <div className="occ-panel-header">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Chi tiết {selectedCode} ngày {selectedMonthDay.date} ({selectedMonthDay.totalLegs} chặng)
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Chi tiết <span className="font-mono text-[#1E3A8A]">{selectedCode}</span> ngày {selectedMonthDay.date} ({selectedMonthDay.totalLegs} chặng)
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    Tuyến: {selectedMonthDay.routesSummary || 'Không có lịch bay'}
-                  </p>
+                  <p className="text-xs text-slate-500">Tuyến: {selectedMonthDay.routesSummary || 'Không có lịch bay'}</p>
                 </div>
                 <button
                   type="button"
@@ -804,13 +846,13 @@ export default function AirlineFleetPage({
                     setDate(selectedMonthDay.date);
                     setViewMode('daily');
                   }}
-                  className="adm-btn-primary text-xs"
+                  className="occ-btn-primary text-xs"
                 >
                   Mở điều hành ngày {selectedMonthDay.date} →
                 </button>
               </div>
               <div className="overflow-x-auto">
-                <table className="adm-table">
+                <table className="occ-table">
                   <thead>
                     <tr>
                       <th>Chặng</th>
@@ -825,12 +867,14 @@ export default function AirlineFleetPage({
                   <tbody>
                     {(selectedMonthDay.legs || []).map((leg) => (
                       <tr key={leg.flightId}>
-                        <td className="font-bold text-slate-700">#{leg.legSequence || '—'}</td>
-                        <td className="font-bold text-vj-red">{leg.flightNumber}</td>
-                        <td className="font-semibold text-slate-800">
+                        <td className="font-mono font-bold text-slate-700">#{leg.legSequence || '—'}</td>
+                        <td>
+                          <span className="occ-code">{leg.flightNumber}</span>
+                        </td>
+                        <td className="font-mono font-bold text-slate-900">
                           {leg.from} → {leg.to}
                         </td>
-                        <td className="text-xs text-slate-600">
+                        <td className="font-mono text-xs text-slate-600 tabular-nums">
                           {formatDateTime(leg.departureTime)} → {formatDateTime(leg.arrivalTime)}
                         </td>
                         <td>
@@ -839,7 +883,7 @@ export default function AirlineFleetPage({
                         <td>
                           <StatusBadge status={leg.status} />
                           {leg.delayed && leg.delayMinutes > 0 && (
-                            <span className="ml-1.5 text-xs font-semibold text-amber-700">+{leg.delayMinutes}p</span>
+                            <span className="ml-1.5 font-mono text-xs font-bold text-amber-800">+{leg.delayMinutes}p</span>
                           )}
                         </td>
                         <td>
@@ -861,59 +905,55 @@ export default function AirlineFleetPage({
       {/* === CHẾ ĐỘ 3: QUẢN LÝ ĐỘI TÀU BAY & LỊCH BẢO DƯỠNG === */}
       {viewMode === 'manage' && (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          {/* Danh sách tàu bay */}
-          <div className="adm-card overflow-hidden xl:col-span-7">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div className="occ-card overflow-hidden xl:col-span-7">
+            <div className="occ-panel-header">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Hồ sơ đội tàu bay (bảng aircraft)</h3>
+                <h3 className="text-sm font-extrabold text-slate-900">Hồ sơ đội tàu bay (bảng aircraft)</h3>
                 <p className="text-xs text-slate-500">
-                  Tàu ở trạng thái MAINTENANCE hoặc AOG sẽ tự động bị chặn khi lập lịch hoặc đổi tàu bay.
+                  Tàu trạng thái MAINTENANCE hoặc AOG tự động bị chặn khi tạo lịch mới hoặc Aircraft Swap.
                 </p>
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="adm-table">
+              <table className="occ-table">
                 <thead>
                   <tr>
-                    <th>Mã tàu</th>
-                    <th>Loại & Ghế</th>
-                    <th>Căn cứ</th>
-                    <th>Trạng thái kỹ thuật</th>
-                    {canOperate && <th className="text-right">Thao tác</th>}
+                    <th>Tàu bay</th>
+                    <th>Loại &amp; Ghế</th>
+                    <th>Kỹ thuật</th>
+                    {canOperate && <th className="text-right">Sửa</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {adminFleet.map((ac) => (
-                    <tr
-                      key={ac.code}
-                      className={ac.code === selectedCode ? 'bg-rose-50/40' : ''}
-                    >
+                    <tr key={ac.code} className={ac.code === selectedCode ? 'bg-[#EFF6FF]/70' : ''}>
                       <td className="whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setSelectedCode(ac.code)}
-                          className="font-extrabold text-vj-red hover:underline"
+                          className="occ-code cursor-pointer hover:border-[#1E3A8A]"
                         >
                           {ac.code}
                         </button>
+                        <div className="mt-1">
+                          <Badge tone="gray">{ac.homeBase}</Badge>
+                        </div>
                       </td>
                       <td className="text-xs">
-                        <div className="font-semibold text-slate-800">{ac.aircraftType}</div>
-                        <div className="text-slate-500">
-                          {ac.businessSeats} Thương gia · {ac.economySeats} Phổ thông ({ac.totalSeats} ghế)
+                        <div className="font-bold text-slate-900">{ac.aircraftType}</div>
+                        <div className="font-mono text-[11px] text-slate-500">
+                          {ac.businessSeats} BUS · {ac.economySeats} ECO
                         </div>
-                        {ac.note && <div className="mt-0.5 text-[11px] text-slate-400">{ac.note}</div>}
-                      </td>
-                      <td>
-                        <Badge tone="gray">{ac.homeBase}</Badge>
+                        {ac.note && <div className="mt-0.5 max-w-[180px] truncate text-[11px] text-slate-500">{ac.note}</div>}
                       </td>
                       <td>
                         {canOperate ? (
                           <select
+                            aria-label={`Trạng thái tàu ${ac.code}`}
                             value={ac.status}
                             disabled={saving}
                             onChange={(e) => handleAircraftStatusChange(ac.code, e.target.value)}
-                            className="adm-input text-xs font-semibold"
+                            className="occ-input w-32 font-mono text-[11px] font-semibold"
                           >
                             {AIRCRAFT_STATUSES.map((s) => (
                               <option key={s.id} value={s.id}>
@@ -931,7 +971,7 @@ export default function AirlineFleetPage({
                             <button
                               type="button"
                               onClick={() => setAircraftModal({ mode: 'edit', aircraft: ac })}
-                              className="adm-btn-ghost"
+                              className="occ-btn-ghost px-2.5 py-1 text-[11px]"
                             >
                               <IconEdit className="h-3.5 w-3.5" />
                               <span>Sửa</span>
@@ -942,35 +982,32 @@ export default function AirlineFleetPage({
                     </tr>
                   ))}
                   {adminFleet.length === 0 && (
-                    <EmptyRow colSpan={5} icon={<IconPlane className="h-5 w-5" />} text="Chưa có dữ liệu tàu bay." />
+                    <EmptyRow colSpan={4} icon={<IconPlane className="h-5 w-5" />} text="Chưa có dữ liệu tàu bay." />
                   )}
                 </tbody>
               </table>
             </div>
           </div>
 
-          {/* Lịch bảo dưỡng của tàu đang chọn */}
           <div className="space-y-4 xl:col-span-5">
-            <div className="adm-card p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Lịch bảo dưỡng tàu bay <span className="text-vj-red">{selectedCode}</span>
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Chặn phân bổ chuyến mới trùng khung bảo dưỡng & cảnh báo chuyến hiện hữu cần Aircraft Swap.
-                  </p>
-                </div>
+            <div className="occ-card p-5">
+              <div className="mb-3">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Lịch bảo dưỡng tàu bay <span className="font-mono text-[#1E3A8A]">{selectedCode}</span>
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Chặn phân bổ chuyến mới trùng khung bảo dưỡng &amp; phát hiện chuyến hiện hữu cần Đổi tàu.
+                </p>
               </div>
 
               {canOperate && (
-                <form onSubmit={handleAddMaintenance} className="mb-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <form onSubmit={handleAddMaintenance} className="mb-4 space-y-3 rounded-lg border border-slate-200 bg-[#F8FAFC] p-3.5">
                   <div>
-                    <label className="adm-label">Loại bảo dưỡng</label>
+                    <label className="occ-label">Loại bảo dưỡng</label>
                     <select
                       value={maintForm.maintenanceType}
                       onChange={(e) => setMaintForm({ ...maintForm, maintenanceType: e.target.value })}
-                      className="adm-input w-full text-xs"
+                      className="occ-input w-full text-xs"
                     >
                       {MAINT_TYPES.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -981,23 +1018,23 @@ export default function AirlineFleetPage({
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="adm-label">Từ thời điểm</label>
+                      <label className="occ-label">Từ thời điểm</label>
                       <input
                         type="datetime-local"
                         required
                         value={maintForm.startTime}
                         onChange={(e) => setMaintForm({ ...maintForm, startTime: e.target.value })}
-                        className="adm-input w-full text-xs"
+                        className="occ-input w-full font-mono text-xs"
                       />
                     </div>
                     <div>
-                      <label className="adm-label">Đến thời điểm</label>
+                      <label className="occ-label">Đến thời điểm</label>
                       <input
                         type="datetime-local"
                         required
                         value={maintForm.endTime}
                         onChange={(e) => setMaintForm({ ...maintForm, endTime: e.target.value })}
-                        className="adm-input w-full text-xs"
+                        className="occ-input w-full font-mono text-xs"
                       />
                     </div>
                   </div>
@@ -1005,10 +1042,10 @@ export default function AirlineFleetPage({
                     type="text"
                     value={maintForm.note}
                     onChange={(e) => setMaintForm({ ...maintForm, note: e.target.value })}
-                    placeholder="Ghi chú kỹ thuật (VD: Kiểm tra động cơ tại Hangar SGN)..."
-                    className="adm-input w-full text-xs"
+                    placeholder="Ghi chú kỹ thuật (VD: Kiểm tra động cơ Hangar SGN)..."
+                    className="occ-input w-full text-xs"
                   />
-                  <button type="submit" disabled={saving} className="adm-btn-primary w-full text-xs">
+                  <button type="submit" disabled={saving} className="occ-btn-primary w-full text-xs">
                     <IconPlus className="h-3.5 w-3.5" />
                     <span>{saving ? 'Đang lưu...' : `Lập lịch bảo dưỡng cho ${selectedCode}`}</span>
                   </button>
@@ -1016,23 +1053,23 @@ export default function AirlineFleetPage({
               )}
 
               {conflictAlert.length > 0 && (
-                <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
                   <div className="mb-1.5 flex items-center gap-1.5 font-bold text-amber-900">
                     <IconAlert className="h-4 w-4 text-amber-600" />
-                    <span>{conflictAlert.length} chuyến đang trùng khung bảo dưỡng (cần Đổi tàu bay):</span>
+                    <span>{conflictAlert.length} chuyến trùng khung bảo dưỡng (cần Đổi tàu bay):</span>
                   </div>
                   <div className="space-y-1.5">
                     {conflictAlert.map((f) => (
-                      <div key={f.flightId} className="flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-1.5">
-                        <span>
-                          <strong className="text-vj-red">{f.flightNumber}</strong> ({f.from}→{f.to}) ·{' '}
+                      <div key={f.flightId} className="flex items-center justify-between rounded border border-amber-200 bg-white px-2.5 py-1.5">
+                        <span className="font-mono">
+                          <strong className="text-[#1E3A8A]">{f.flightNumber}</strong> ({f.from}→{f.to}) ·{' '}
                           {formatDateTime(f.departureTime)}
                         </span>
                         {canOperate && (
                           <button
                             type="button"
                             onClick={() => setSwapModalFlight(f)}
-                            className="font-bold text-sky-700 hover:underline"
+                            className="cursor-pointer font-bold text-[#EA580C] hover:underline"
                           >
                             Đổi tàu →
                           </button>
@@ -1047,24 +1084,24 @@ export default function AirlineFleetPage({
                 {maintList.map((m) => (
                   <div
                     key={m.id}
-                    className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs"
+                    className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <StatusBadge status={m.maintenanceType} />
-                        <span className="font-bold text-slate-800">{m.aircraftCode}</span>
+                        <span className="font-mono font-bold text-[#1E3A8A]">{m.aircraftCode}</span>
                       </div>
-                      <div className="text-slate-600">
+                      <div className="font-mono text-slate-600">
                         {formatDateTime(m.startTime)} → {formatDateTime(m.endTime)}
                       </div>
-                      {m.note && <div className="text-slate-500">{m.note}</div>}
+                      {m.note && <div className="text-slate-600">{m.note}</div>}
                     </div>
                     {canOperate && (
                       <button
                         type="button"
                         onClick={() => handleDeleteMaintenance(m.id)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        title="Xóa lịch bảo dưỡng"
+                        aria-label="Xóa lịch bảo dưỡng"
+                        className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <IconTrash className="h-4 w-4" />
                       </button>
@@ -1072,8 +1109,8 @@ export default function AirlineFleetPage({
                   </div>
                 ))}
                 {maintList.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
-                    Tàu bay {selectedCode} chưa có lịch bảo dưỡng nào.
+                  <div className="rounded-lg border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">
+                    Tàu bay <strong className="font-mono">{selectedCode}</strong> chưa có lịch bảo dưỡng nào.
                   </div>
                 )}
               </div>

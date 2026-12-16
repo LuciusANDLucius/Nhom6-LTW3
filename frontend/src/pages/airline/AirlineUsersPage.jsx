@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { airlineApi, getAirlineError } from '../../api/airlineClient';
 import {
-  IconClose,
   IconLock,
   IconPlus,
   IconRefresh,
@@ -12,6 +11,7 @@ import {
 } from '../../components/adminIcons';
 import { Avatar, Badge, EmptyRow, Notice, StatusBadge } from '../../components/adminUi';
 import { formatDateTime } from '../../utils/formatters';
+import { OccModal } from './AirlineUi';
 
 const ROLES = [
   { id: 'AIRLINE_ADMIN', label: 'AIRLINE_ADMIN · Quản trị hãng' },
@@ -27,7 +27,7 @@ const STATIONS = [
   { id: 'PQC', label: 'PQC · Phú Quốc' },
 ];
 
-// Quản lý tài khoản, phân quyền vai trò, gán sân bay công tác (stationCode) và khóa mềm nhân viên hãng (chỉ AIRLINE_ADMIN)
+// Quản lý tài khoản, phân quyền vai trò, gán sân bay công tác (stationCode) và khóa mềm nhân viên hãng
 export default function AirlineUsersPage({ currentEmail }) {
   const [users, setUsers] = useState([]);
   const [notice, setNotice] = useState(null);
@@ -128,25 +128,27 @@ export default function AirlineUsersPage({ currentEmail }) {
   return (
     <div className="space-y-5">
       {notice && (
-        <Notice type={notice.type} onClose={() => setNotice(null)}>
-          {notice.text}
-        </Notice>
+        <div aria-live="polite">
+          <Notice type={notice.type} onClose={() => setNotice(null)}>
+            {notice.text}
+          </Notice>
+        </div>
       )}
 
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
-        <IconShield className="h-4 w-4 text-vj-red" />
+      <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-[#EFF6FF] px-4 py-2.5 text-xs text-[#1E3A8A]">
+        <IconShield className="h-4 w-4 shrink-0" />
         <span>
-          Nhân viên <strong>CHECKIN_STAFF</strong> khi được gán sân bay cụ thể (VD: <strong>SGN</strong>) chỉ được thao tác check-in & chốt chuyến các chuyến bay khởi hành từ sân bay đó. Dùng <strong>Khóa mềm</strong> thay cho Xóa để giữ nguyên vết kiểm toán.
+          Nhân viên <strong>CHECKIN_STAFF</strong> gán trạm cụ thể (VD: <strong className="font-mono">SGN</strong>) chỉ được thao tác check-in &amp; chốt chuyến khởi hành từ sân bay đó. Dùng <strong>Khóa mềm</strong> thay cho Xóa để giữ nguyên vết kiểm toán.
         </span>
       </div>
 
-      <form onSubmit={handleCreate} autoComplete="off" className="adm-card grid grid-cols-1 gap-3 p-5 md:grid-cols-6">
+      <form onSubmit={handleCreate} autoComplete="off" className="occ-card grid grid-cols-1 gap-3 p-4 md:grid-cols-6">
         <input
           required
           placeholder="Họ tên nhân viên"
           value={form.fullName}
           onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-          className="adm-input"
+          className="occ-input"
         />
         <input
           required
@@ -155,7 +157,7 @@ export default function AirlineUsersPage({ currentEmail }) {
           placeholder="Email đăng nhập"
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
-          className="adm-input"
+          className="occ-input"
         />
         <input
           required
@@ -165,12 +167,13 @@ export default function AirlineUsersPage({ currentEmail }) {
           placeholder="Mật khẩu (≥ 6 ký tự)"
           value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })}
-          className="adm-input"
+          className="occ-input"
         />
         <select
+          aria-label="Vai trò nhân viên mới"
           value={form.role}
           onChange={(e) => setForm({ ...form, role: e.target.value })}
-          className="adm-input"
+          className="occ-input"
         >
           {ROLES.map((r) => (
             <option key={r.id} value={r.id}>
@@ -179,10 +182,10 @@ export default function AirlineUsersPage({ currentEmail }) {
           ))}
         </select>
         <select
+          aria-label="Phạm vi sân bay công tác"
           value={form.stationCode}
           onChange={(e) => setForm({ ...form, stationCode: e.target.value })}
-          className="adm-input"
-          title="Phạm vi sân bay công tác"
+          className="occ-input"
         >
           {STATIONS.map((s) => (
             <option key={s.id} value={s.id}>
@@ -190,32 +193,30 @@ export default function AirlineUsersPage({ currentEmail }) {
             </option>
           ))}
         </select>
-        <button type="submit" disabled={saving} className="adm-btn-primary">
+        <button type="submit" disabled={saving} className="occ-btn-primary">
           <IconPlus className="h-4 w-4" />
           <span>Thêm nhân viên</span>
         </button>
       </form>
 
-      <div className="adm-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <span className="text-xs font-bold text-slate-700">
-            Danh sách {users.length} tài khoản nhân viên hãng (airline_users)
+      <div className="occ-card overflow-hidden">
+        <div className="occ-panel-header">
+          <span className="text-xs font-extrabold text-slate-800">
+            Danh sách <span className="font-mono text-[#1E3A8A]">{users.length}</span> tài khoản nhân viên hãng (airline_users)
           </span>
-          <button type="button" onClick={load} className="adm-btn-ghost text-xs">
+          <button type="button" onClick={load} className="occ-btn-ghost text-xs">
             <IconRefresh className="h-3.5 w-3.5" />
             <span>Làm mới</span>
           </button>
         </div>
         <div className="overflow-x-auto">
-          <table className="adm-table">
+          <table className="occ-table">
             <thead>
               <tr>
-                <th>ID</th>
                 <th>Nhân viên</th>
                 <th>Trạng thái</th>
                 <th>Vai trò</th>
-                <th>Sân bay công tác</th>
-                <th>Ngày tạo</th>
+                <th>Trạm sân bay</th>
                 <th className="text-right">Thao tác</th>
               </tr>
             </thead>
@@ -224,48 +225,49 @@ export default function AirlineUsersPage({ currentEmail }) {
                 const isSelf = u.email === currentEmail;
                 const isLocked = u.status === 'LOCKED';
                 return (
-                  <tr key={u.id} className={isLocked ? 'bg-rose-50/30 opacity-80' : ''}>
-                    <td className="text-xs text-slate-400">#{u.id}</td>
+                  <tr key={u.id} className={isLocked ? 'bg-rose-50/40' : ''}>
                     <td>
-                      <div className="flex items-center gap-3">
-                        <Avatar name={u.fullName} />
-                        <div>
-                          <div className="font-semibold text-slate-900">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={u.fullName} size="h-8 w-8" />
+                        <div className="min-w-0">
+                          <div className="truncate font-bold text-slate-900">
                             {u.fullName}
-                            {isSelf && <span className="ml-2 text-xs font-bold text-vj-red">(bạn)</span>}
+                            {isSelf && <span className="ml-1.5 font-mono text-[10px] font-bold text-[#1E3A8A]">(bạn)</span>}
                           </div>
-                          <div className="text-xs text-slate-500">{u.email}</div>
+                          <div className="truncate font-mono text-[11px] text-slate-500">{u.email}</div>
                         </div>
                       </div>
                     </td>
                     <td className="whitespace-nowrap">
                       <StatusBadge status={u.status || 'ACTIVE'} />
+                      {u.createdAt && (
+                        <div className="mt-1 font-mono text-[10px] text-slate-400 tabular-nums">
+                          {formatDateTime(u.createdAt)}
+                        </div>
+                      )}
                     </td>
                     <td>
-                      <div className="space-y-1">
-                        <StatusBadge status={u.role} />
-                        <div>
-                          <select
-                            value={u.role}
-                            disabled={saving || isSelf}
-                            onChange={(e) => handleRoleChange(u, e.target.value)}
-                            className="adm-input mt-1 text-[11px]"
-                          >
-                            {ROLES.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.id}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
+                      <select
+                        aria-label={`Vai trò của ${u.email}`}
+                        value={u.role}
+                        disabled={saving || isSelf}
+                        onChange={(e) => handleRoleChange(u, e.target.value)}
+                        className="occ-input w-40 px-2 py-1 font-mono text-[11px] font-semibold"
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.id}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="whitespace-nowrap">
                       <select
+                        aria-label={`Sân bay công tác của ${u.email}`}
                         value={u.stationCode || 'ALL'}
                         disabled={saving}
                         onChange={(e) => handleStationChange(u, e.target.value)}
-                        className="adm-input text-xs font-semibold"
+                        className="occ-input w-36 px-2 py-1 font-mono text-[11px] font-semibold"
                       >
                         {STATIONS.map((s) => (
                           <option key={s.id} value={s.id}>
@@ -275,21 +277,20 @@ export default function AirlineUsersPage({ currentEmail }) {
                       </select>
                       {u.role === 'CHECKIN_STAFF' && u.stationCode && u.stationCode !== 'ALL' && (
                         <div className="mt-1">
-                          <Badge tone="amber">Giới hạn trạm {u.stationCode}</Badge>
+                          <Badge tone="amber">Trạm {u.stationCode}</Badge>
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap text-xs text-slate-500">{formatDateTime(u.createdAt) || '-'}</td>
                     <td className="space-x-1 whitespace-nowrap text-right">
                       {!isSelf && (
                         <button
                           type="button"
                           disabled={saving}
                           onClick={() => handleToggleStatus(u)}
-                          className={isLocked ? 'adm-btn-ok' : 'adm-btn-warn'}
+                          className={`${isLocked ? 'occ-btn-ok' : 'occ-btn-warn'} px-2 py-1 text-[11px]`}
                         >
                           {isLocked ? <IconUnlock className="h-3.5 w-3.5" /> : <IconLock className="h-3.5 w-3.5" />}
-                          <span>{isLocked ? 'Mở khóa' : 'Khóa'}</span>
+                          <span>{isLocked ? 'Mở' : 'Khóa'}</span>
                         </button>
                       )}
                       <button
@@ -298,12 +299,17 @@ export default function AirlineUsersPage({ currentEmail }) {
                           setPwdModalUser(u);
                           setNewPassword('');
                         }}
-                        className="adm-btn-ghost"
+                        className="occ-btn-ghost px-2 py-1 text-[11px]"
                       >
                         Đổi MK
                       </button>
                       {!isSelf && (
-                        <button type="button" onClick={() => handleDelete(u)} className="adm-btn-danger" title="Xóa tài khoản">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(u)}
+                          aria-label={`Xóa tài khoản ${u.email}`}
+                          className="occ-btn-danger px-2 py-1 text-[11px]"
+                        >
                           <IconTrash className="h-3.5 w-3.5" />
                         </button>
                       )}
@@ -312,7 +318,7 @@ export default function AirlineUsersPage({ currentEmail }) {
                 );
               })}
               {users.length === 0 && (
-                <EmptyRow colSpan={7} icon={<IconUsers className="h-5 w-5" />} text="Chưa có tài khoản." />
+                <EmptyRow colSpan={5} icon={<IconUsers className="h-5 w-5" />} text="Chưa có tài khoản." />
               )}
             </tbody>
           </table>
@@ -321,41 +327,39 @@ export default function AirlineUsersPage({ currentEmail }) {
 
       {/* Modal đặt lại mật khẩu */}
       {pwdModalUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">Đặt lại mật khẩu</h3>
-              <button type="button" onClick={() => setPwdModalUser(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-                <IconClose className="h-4 w-4" />
+        <OccModal
+          title="Đặt lại mật khẩu nhân viên"
+          subtitle={`Tài khoản: ${pwdModalUser.email}`}
+          icon={<IconLock className="h-4 w-4" />}
+          maxWidth="max-w-sm"
+          onClose={() => setPwdModalUser(null)}
+        >
+          <form onSubmit={handleResetPassword} className="space-y-4">
+            <div>
+              <label htmlFor="occ-new-pwd" className="occ-label">
+                Mật khẩu mới (tối thiểu 6 ký tự)
+              </label>
+              <input
+                id="occ-new-pwd"
+                type="password"
+                required
+                minLength={6}
+                autoFocus
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="occ-input w-full"
+              />
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <button type="button" onClick={() => setPwdModalUser(null)} className="occ-btn-ghost px-4 py-2 text-xs">
+                Hủy
+              </button>
+              <button type="submit" disabled={saving || newPassword.length < 6} className="occ-btn-primary px-4 py-2 text-xs">
+                {saving ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
               </button>
             </div>
-            <p className="mb-4 text-xs text-slate-500">
-              Tài khoản: <strong className="text-slate-800">{pwdModalUser.email}</strong>
-            </p>
-            <form onSubmit={handleResetPassword} className="space-y-4">
-              <div>
-                <label className="adm-label">Mật khẩu mới (tối thiểu 6 ký tự)</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  autoFocus
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="adm-input w-full"
-                />
-              </div>
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                <button type="button" onClick={() => setPwdModalUser(null)} className="adm-btn-ghost px-4 py-2 text-sm">
-                  Hủy
-                </button>
-                <button type="submit" disabled={saving || newPassword.length < 6} className="adm-btn-primary px-4 py-2 text-sm">
-                  {saving ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </OccModal>
       )}
     </div>
   );
