@@ -104,10 +104,17 @@ public class Booking {
     @Column(name = "exchanged_at")
     private LocalDateTime exchangedAt;
 
+    // Giờ bay đã được nhắc: chuyến dời hẳn sang ngày khác thì nhắc lại
+    @Column(name = "reminded_departure")
+    private LocalDateTime remindedDeparture;
+
     @Column(name = "created_at", insertable = false, updatable = false) // DB tự điền giờ tạo
     private LocalDateTime createdAt;
 
     public Booking() {}
+
+    public LocalDateTime getRemindedDeparture() { return remindedDeparture; }
+    public void setRemindedDeparture(LocalDateTime remindedDeparture) { this.remindedDeparture = remindedDeparture; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

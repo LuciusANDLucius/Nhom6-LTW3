@@ -18,6 +18,20 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Phiên khách hết hiệu lực (hết hạn, bị khóa, đã đổi mật khẩu ở nơi khác): xóa phiên và báo cho trang chủ
+api.interceptors.response.use(undefined, (error) => {
+  const isAdminRoute = window.location.pathname.startsWith('/admin');
+  const sentToken = error?.config?.headers?.Authorization;
+  const current = localStorage.getItem('token');
+  if (error?.response?.status === 401 && !isAdminRoute && current && sentToken === `Bearer ${current}`
+      && !String(error.config.url).includes('/users/login')) {
+    localStorage.removeItem('token');
+    localStorage.removeItem('vjMember');
+    window.dispatchEvent(new CustomEvent('vivu:session-expired', { detail: getErrorMessage(error) }));
+  }
+  return Promise.reject(error);
+});
+
 export function getErrorMessage(error) {
   return error?.response?.data?.message || error?.message || 'Đã có lỗi xảy ra, vui lòng thử lại.';
 }
@@ -42,6 +56,12 @@ export const authApi = {
       localStorage.setItem('token', res.data.token);
       return res.data.user;
     }),
+  forgotPassword: (email) => api.post('/users/forgot-password', { email }).then((res) => res.data),
+  resetPassword: (email, code, newPassword) =>
+    api.post('/users/reset-password', { email, code, newPassword }).then((res) => res.data),
+  emailEnabled: () => api.get('/users/email-verification/status').then((res) => res.data.enabled),
+  sendVerification: () => api.post('/users/email-verification/send').then((res) => res.data),
+  verifyEmail: (code) => api.post('/users/email-verification', { code }).then((res) => res.data),
 };
 
 export const userApi = {

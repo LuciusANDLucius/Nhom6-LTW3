@@ -29,8 +29,12 @@ public class EmailService {
         return enabled && !from.isBlank();
     }
 
-    // Trả về địa chỉ thực sự nhận (có thể là địa chỉ demo thay cho địa chỉ của khách)
-    public String send(String to, String subject, String bookingCode, String message) {
+    // Mọi thư đang được chuyển về địa chỉ demo, không tới địa chỉ của khách
+    public boolean isOverridden() {
+        return !overrideTo.isBlank();
+    }
+
+    public void send(String to, String subject, String codeLabel, String code, String message) {
         String recipient = overrideTo.isBlank() ? to : overrideTo.trim();
         try {
             MimeMessage mail = mailSender.createMimeMessage();
@@ -38,26 +42,26 @@ public class EmailService {
             helper.setFrom(from, "Vi Vu Air");
             helper.setTo(recipient);
             helper.setSubject(subject);
-            helper.setText(html(subject, bookingCode, message), true);
+            helper.setText(html(subject, codeLabel, code, message), true);
             mailSender.send(mail);
         } catch (MessagingException | java.io.UnsupportedEncodingException e) {
-            throw new IllegalStateException("Không soạn được email cho đơn " + bookingCode, e);
+            throw new IllegalStateException("Không soạn được email: " + subject, e);
         }
-        return recipient;
     }
 
-    private String html(String subject, String bookingCode, String message) {
+    private String html(String subject, String codeLabel, String code, String message) {
         return """
                 <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
                   <div style="background:#E1251B;color:#fff;padding:16px 24px;font-size:20px;font-weight:bold">Vi Vu Air</div>
                   <div style="padding:24px;color:#1f2937">
                     <h2 style="margin:0 0 12px;font-size:18px">%s</h2>
-                    <p style="margin:0 0 16px">Mã đặt chỗ: <strong style="color:#E1251B;font-size:18px">%s</strong></p>
+                    <p style="margin:0 0 16px">%s: <strong style="color:#E1251B;font-size:18px">%s</strong></p>
                     <p style="margin:0;line-height:1.6">%s</p>
                   </div>
                   <div style="background:#f9fafb;color:#6b7280;padding:12px 24px;font-size:12px">Email tự động, vui lòng không trả lời.</div>
                 </div>
-                """.formatted(HtmlUtils.htmlEscape(subject, "UTF-8"), HtmlUtils.htmlEscape(bookingCode, "UTF-8"),
+                """.formatted(HtmlUtils.htmlEscape(subject, "UTF-8"), HtmlUtils.htmlEscape(codeLabel, "UTF-8"),
+                HtmlUtils.htmlEscape(code, "UTF-8"),
                 HtmlUtils.htmlEscape(message, "UTF-8"));
     }
 }

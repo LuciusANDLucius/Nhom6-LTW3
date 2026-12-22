@@ -657,6 +657,7 @@ public class BookingService {
             booking.setExchangedFromFlightId(booking.getFlightId());
             booking.setExchangedFromFlightNumber(booking.getFlightNumber());
             booking.setExchangedFromDepartureTime(booking.getDepartureTime());
+            booking.setRemindedDeparture(null); // chuyến mới cần được nhắc lại
             booking.setExchangedAt(LocalDateTime.now());
 
             booking.setFlightId(targetFlight.getId());

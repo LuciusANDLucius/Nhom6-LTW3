@@ -24,6 +24,10 @@ public class User {
 
     private String status;
 
+    // null = tài khoản cũ, coi như chưa xác minh
+    @Column(name = "email_verified")
+    private Boolean emailVerified;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -59,6 +63,9 @@ public class User {
 
     public String getStatus() { return (status == null || status.isBlank()) ? "ACTIVE" : status; }
     public void setStatus(String status) { this.status = status; }
+
+    public boolean isEmailVerified() { return Boolean.TRUE.equals(emailVerified); }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

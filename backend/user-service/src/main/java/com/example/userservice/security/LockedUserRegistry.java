@@ -20,6 +20,7 @@ import java.time.Duration;
 @Component
 public class LockedUserRegistry {
     public static final String KEY_PREFIX = "user-locked:";
+    public static final String VALID_AFTER_PREFIX = "token-valid-after:";
     private static final Logger log = LoggerFactory.getLogger(LockedUserRegistry.class);
 
     private final StringRedisTemplate redis;
@@ -46,6 +47,16 @@ public class LockedUserRegistry {
             redis.delete(KEY_PREFIX + userId);
         } catch (RuntimeException e) {
             log.warn("Không xóa được trạng thái khóa của user {} trong Redis: {}", userId, e.getMessage());
+        }
+    }
+
+    // Sau khi đổi mật khẩu: api-gateway từ chối mọi token phát hành trước thời điểm này
+    public void revokeOldTokens(Long userId) {
+        try {
+            redis.opsForValue().set(VALID_AFTER_PREFIX + userId,
+                    String.valueOf(System.currentTimeMillis() / 1000), ttl);
+        } catch (RuntimeException e) {
+            log.warn("Không thu hồi được token cũ của user {} trong Redis: {}", userId, e.getMessage());
         }
     }
 

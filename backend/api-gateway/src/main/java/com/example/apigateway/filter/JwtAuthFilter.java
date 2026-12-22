@@ -22,6 +22,7 @@ import reactor.core.publisher.Mono;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Kiểm tra JWT cho mọi request đi qua Gateway.
@@ -34,6 +35,10 @@ import java.time.Duration;
 public class JwtAuthFilter implements GlobalFilter, Ordered {
     // Khóa Redis do user-service ghi khi admin khóa tài khoản (xem LockedUserRegistry ở user-service)
     private static final String LOCKED_KEY_PREFIX = "user-locked:";
+    // Thời điểm (giây) đổi mật khẩu gần nhất: token phát hành trước đó không dùng được nữa
+    private static final String VALID_AFTER_PREFIX = "token-valid-after:";
+    private static final String LOCKED_MESSAGE = "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên!";
+    private static final String REVOKED_MESSAGE = "Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại!";
 
     private final SecretKey key;
     private final ReactiveStringRedisTemplate redis;
@@ -69,9 +74,9 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                                 .header("X-User-Role", optClaims.get("role", String.class))
                                 .build();
                         // Tài khoản bị khóa: coi như khách chưa đăng nhập (không gắn X-User-Id)
-                        return isLocked(optClaims.getSubject())
-                                .flatMap(locked -> chain.filter(exchange.mutate()
-                                        .request(locked ? clean : optAuthed).build()));
+                        return blockReason(optClaims)
+                                .flatMap(reason -> chain.filter(exchange.mutate()
+                                        .request(reason.isEmpty() ? optAuthed : clean).build()));
                     } catch (JwtException | IllegalArgumentException ignored) {
                     }
                 }
@@ -111,25 +116,35 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                 .build();
         // Tài khoản đã bị khóa thì chặn luôn, kể cả khi token vẫn còn hạn.
         // Redis lỗi thì cho qua (giống cách giữ ghế: mất Redis vẫn chạy được), đăng nhập mới vẫn bị user-service chặn.
-        return isLocked(claims.getSubject())
-                .flatMap(locked -> locked
-                        ? reject(exchange, HttpStatus.UNAUTHORIZED, "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên!")
-                        : chain.filter(exchange.mutate().request(authed).build()));
+        return blockReason(claims)
+                .flatMap(reason -> reason.isEmpty()
+                        ? chain.filter(exchange.mutate().request(authed).build())
+                        : reject(exchange, HttpStatus.UNAUTHORIZED, reason));
     }
 
-    private Mono<Boolean> isLocked(String userId) {
+    // Chuỗi rỗng nghĩa là token dùng được
+    private Mono<String> blockReason(Claims claims) {
+        String userId = claims.getSubject();
         if (userId == null) {
-            return Mono.just(false);
+            return Mono.just("");
         }
-        return redis.hasKey(LOCKED_KEY_PREFIX + userId)
+        return redis.opsForValue().multiGet(List.of(LOCKED_KEY_PREFIX + userId, VALID_AFTER_PREFIX + userId))
+                .map(values -> {
+                    if (values.get(0) != null) return LOCKED_MESSAGE;
+                    String validAfter = values.get(1);
+                    boolean revoked = validAfter != null && (claims.getIssuedAt() == null
+                            || claims.getIssuedAt().getTime() / 1000 < Long.parseLong(validAfter));
+                    return revoked ? REVOKED_MESSAGE : "";
+                })
                 .timeout(Duration.ofMillis(500))
-                .onErrorReturn(false)
-                .defaultIfEmpty(false);
+                .onErrorReturn("")
+                .defaultIfEmpty("");
     }
 
     private boolean isPublic(HttpMethod method, String path) {
         if (HttpMethod.POST.equals(method)
-                && (path.equals("/api/users/login") || path.equals("/api/users/register"))) {
+                && (path.equals("/api/users/login") || path.equals("/api/users/register")
+                    || path.equals("/api/users/forgot-password") || path.equals("/api/users/reset-password"))) {
             return true;
         }
         if (HttpMethod.GET.equals(method) && (path.equals("/api/price-compare/status") || path.equals("/api/pricing/policy"))) {

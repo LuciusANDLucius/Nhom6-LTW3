@@ -30,5 +30,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByStatusAndHoldExpiresAtBefore(String status, LocalDateTime threshold);
 
+    List<Booking> findByStatusInAndDepartureTimeBetween(List<String> statuses, LocalDateTime from, LocalDateTime to);
+
     Optional<Booking> findByBookingCode(String bookingCode);
 }

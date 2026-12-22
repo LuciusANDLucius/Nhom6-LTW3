@@ -11,6 +11,7 @@ public class UserDTO {
     private String phone;
     private String role;
     private String status;
+    private boolean emailVerified;
     private LocalDateTime createdAt;
 
     public UserDTO() {}
@@ -23,6 +24,7 @@ public class UserDTO {
         dto.phone = user.getPhone();
         dto.role = user.getRole();
         dto.status = user.getStatus();
+        dto.emailVerified = user.isEmailVerified();
         dto.createdAt = user.getCreatedAt();
         return dto;
     }
@@ -44,6 +46,9 @@ public class UserDTO {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public boolean isEmailVerified() { return emailVerified; }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

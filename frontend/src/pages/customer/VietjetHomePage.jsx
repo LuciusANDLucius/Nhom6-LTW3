@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { airportApi, flightApi } from '../../api/client';
+import { airportApi, authApi, flightApi, userApi } from '../../api/client';
 import { DEFAULT_AIRPORTS, generateDemoFlights } from '../../data/vietjetData';
 import { LanguageProvider } from '../../i18n/LanguageContext';
 import Header from './layout/Header';
@@ -80,6 +80,7 @@ export default function VietjetHomePage({ onOpenAdmin }) {
     }
   });
   const [authModalMode, setAuthModalMode] = useState(null);
+  const [emailEnabled, setEmailEnabled] = useState(false);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -176,7 +177,7 @@ export default function VietjetHomePage({ onOpenAdmin }) {
 
   const handleApplyPromo = (code) => {
     setSearchParams((prev) => ({ ...prev, promoCode: code }));
-    showToast(`Đã áp dụng mã khuyến mại ${code} (-10% giá vé)!`);
+    showToast(`Đã chọn mã ${code}. Mức giảm được tính khi bạn chọn chuyến bay.`);
     const el = document.getElementById('booking-widget');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
@@ -192,9 +193,40 @@ export default function VietjetHomePage({ onOpenAdmin }) {
     showToast(`Bạn đã chọn tiện ích "${svc.title}" — ${svc.desc}`);
   };
 
-  const handleAuthSuccess = (user) => {
+  const saveMember = (user) => {
     localStorage.setItem('vjMember', JSON.stringify(user));
     setMemberUser(user);
+  };
+
+  // Phiên đăng nhập cũ chưa có trạng thái xác minh email: lấy lại hồ sơ
+  const memberId = memberUser?.id;
+  useEffect(() => {
+    if (!memberId) return undefined;
+    let active = true;
+    Promise.all([userApi.getById(memberId), authApi.emailEnabled()])
+      .then(([user, enabled]) => {
+        if (!active) return;
+        saveMember(user);
+        setEmailEnabled(enabled);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [memberId]);
+
+  useEffect(() => {
+    const onExpired = (e) => {
+      setMemberUser(null);
+      showToast(e.detail);
+      setAuthModalMode('login');
+    };
+    window.addEventListener('vivu:session-expired', onExpired);
+    return () => window.removeEventListener('vivu:session-expired', onExpired);
+  }, []);
+
+  const handleAuthSuccess = (user) => {
+    saveMember(user);
     showToast(`Chào mừng ${user.fullName || user.email} đến với Vi Vu Club!`);
   };
 
@@ -251,6 +283,19 @@ export default function VietjetHomePage({ onOpenAdmin }) {
               className="text-slate-400 hover:text-white font-bold"
             >
               ✕
+            </button>
+          </div>
+        )}
+
+        {emailEnabled && memberUser?.emailVerified === false && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs sm:text-sm text-amber-900">
+            Email <strong>{memberUser.email}</strong> chưa xác minh nên bạn chưa nhận được vé qua email.{' '}
+            <button
+              type="button"
+              onClick={() => setAuthModalMode('verify')}
+              className="font-bold text-vj-red hover:underline"
+            >
+              Xác minh ngay
             </button>
           </div>
         )}
@@ -315,6 +360,11 @@ export default function VietjetHomePage({ onOpenAdmin }) {
       {authModalMode && (
         <AuthModal
           mode={authModalMode}
+          user={memberUser}
+          onUserChange={(user) => {
+            saveMember(user);
+            showToast('Đã xác minh email. Vé và nhắc lịch bay sẽ được gửi về email này.');
+          }}
           onClose={() => setAuthModalMode(null)}
           onAuthSuccess={handleAuthSuccess}
           onOpenAdmin={onOpenAdmin}

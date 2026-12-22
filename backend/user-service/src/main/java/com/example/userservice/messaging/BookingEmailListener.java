@@ -22,7 +22,8 @@ public class BookingEmailListener {
             "BOOKING_REFUNDED", "Đã hoàn tiền cho đơn đặt vé",
             "FLIGHT_CANCELLED", "Chuyến bay của bạn bị hủy",
             "FLIGHT_DELAYED", "Chuyến bay của bạn bị hoãn",
-            "FLIGHT_RESCHEDULED", "Chuyến bay của bạn đổi giờ");
+            "FLIGHT_RESCHEDULED", "Chuyến bay của bạn đổi giờ",
+            "FLIGHT_REMINDER", "Nhắc lịch bay");
 
     private final UserRepository userRepository;
     private final EmailService emailService;
@@ -50,7 +51,12 @@ public class BookingEmailListener {
         String bookingCode = String.valueOf(event.get("bookingCode"));
         Long userId = ((Number) event.get("userId")).longValue();
         userRepository.findById(userId).ifPresentOrElse(user -> {
-            emailService.send(user.getEmail(), subject + " - " + bookingCode, bookingCode, emailBody(event));
+            // Chưa xác minh thì có thể là email của người khác
+            if (!user.isEmailVerified() && !emailService.isOverridden()) {
+                log.info("Bỏ qua email đơn {}: user {} chưa xác minh email", bookingCode, userId);
+                return;
+            }
+            emailService.send(user.getEmail(), subject + " - " + bookingCode, "Mã đặt chỗ", bookingCode, emailBody(event));
             log.info("Đã gửi email {} của đơn {} cho user {}", event.get("type"), bookingCode, userId);
         }, () -> log.warn("Không tìm thấy user {} để gửi email đơn {}", userId, bookingCode));
     }

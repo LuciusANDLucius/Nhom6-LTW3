@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { authApi, getErrorMessage } from '../../../api/client';
 import { useLanguage } from '../../../i18n/LanguageContext';
+import { ForgotPasswordForm, VerifyEmailForm } from './EmailCodeForms';
 
-export default function AuthModal({ mode, onClose, onAuthSuccess, onOpenAdmin }) {
+export default function AuthModal({ mode, user, onClose, onAuthSuccess, onUserChange, onOpenAdmin }) {
   const { t } = useLanguage();
   const a = t.auth;
   const [tab, setTab] = useState(mode || 'login');
@@ -11,20 +12,37 @@ export default function AuthModal({ mode, onClose, onAuthSuccess, onOpenAdmin })
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [sendResult, setSendResult] = useState({ info: '', error: '' });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setInfo('');
     setLoading(true);
 
     try {
       // Gọi user-service qua Gateway: đăng nhập hoặc đăng ký, nhận token JWT
-      const user =
+      const authedUser =
         tab === 'login'
           ? await authApi.login(email, password)
           : await authApi.register({ email, password, fullName });
-      onAuthSuccess(user);
-      onClose();
+      onAuthSuccess(authedUser);
+      if (tab === 'login') {
+        onClose();
+        return;
+      }
+      // Đăng ký xong thì gửi mã xác minh; gửi lỗi vẫn giữ tài khoản, khách bấm gửi lại hoặc để sau
+      if (!(await authApi.emailEnabled().catch(() => false))) {
+        onClose();
+        return;
+      }
+      try {
+        setSendResult({ info: (await authApi.sendVerification()).message, error: '' });
+      } catch (err) {
+        setSendResult({ info: '', error: getErrorMessage(err) });
+      }
+      setTab('verify');
     } catch (err) {
       setError(
         err?.response ? getErrorMessage(err) : 'Không kết nối được máy chủ, vui lòng thử lại sau.'
@@ -43,7 +61,7 @@ export default function AuthModal({ mode, onClose, onAuthSuccess, onOpenAdmin })
               {a.memberTag}
             </div>
             <h3 className="text-xl font-extrabold mt-0.5">
-              {tab === 'login' ? a.loginTitle : a.registerTitle}
+              {{ login: a.loginTitle, register: a.registerTitle, forgot: 'Đặt lại mật khẩu', verify: 'Xác minh email' }[tab]}
             </h3>
           </div>
           <button
@@ -55,6 +73,34 @@ export default function AuthModal({ mode, onClose, onAuthSuccess, onOpenAdmin })
           </button>
         </div>
 
+        {tab === 'forgot' && (
+          <ForgotPasswordForm
+            initialEmail={email}
+            onBack={() => setTab('login')}
+            onDone={(resetEmail, message) => {
+              setEmail(resetEmail);
+              setPassword('');
+              setInfo(message);
+              setTab('login');
+            }}
+          />
+        )}
+
+        {tab === 'verify' && (
+          <VerifyEmailForm
+            email={user?.email || email}
+            initialInfo={sendResult.info}
+            initialError={sendResult.error}
+            onSkip={onClose}
+            onVerified={(verifiedUser) => {
+              onUserChange(verifiedUser);
+              onClose();
+            }}
+          />
+        )}
+
+        {(tab === 'login' || tab === 'register') && (
+          <>
         <div className="grid grid-cols-2 border-b border-slate-200 text-sm font-bold">
           <button
             type="button"
@@ -90,6 +136,12 @@ export default function AuthModal({ mode, onClose, onAuthSuccess, onOpenAdmin })
           {error && (
             <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 font-medium">
               {error}
+            </div>
+          )}
+
+          {info && (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800 font-medium">
+              {info}
             </div>
           )}
 
@@ -137,6 +189,22 @@ export default function AuthModal({ mode, onClose, onAuthSuccess, onOpenAdmin })
             />
           </div>
 
+          {tab === 'login' && (
+            <div className="text-right -mt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('forgot');
+                  setError('');
+                  setInfo('');
+                }}
+                className="text-xs font-semibold text-slate-500 hover:text-vj-red transition"
+              >
+                Quên mật khẩu?
+              </button>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
@@ -164,6 +232,8 @@ export default function AuthModal({ mode, onClose, onAuthSuccess, onOpenAdmin })
             </div>
           )}
         </form>
+          </>
+        )}
       </div>
     </div>
   );

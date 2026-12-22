@@ -38,15 +38,21 @@ public class BookingEventPublisher {
 
     public void publish(String type, Long userId, String bookingCode, String message) {
         try {
-            rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY, Map.of(
-                    "type", type,
-                    "userId", userId,
-                    "bookingCode", bookingCode,
-                    "message", message));
+            rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, RabbitConfig.ROUTING_KEY,
+                    event(type, userId, bookingCode, message));
         } catch (RuntimeException e) {
             // RabbitMQ lỗi thì chỉ ghi log, không làm hỏng việc đặt vé
             log.warn("Không gửi được sự kiện {} sang RabbitMQ: {}", type, e.getMessage());
         }
+    }
+
+    // Ghi vào outbox cùng giao dịch của nơi gọi: RabbitMQ lỗi thì được gửi lại sau
+    public void publishReliably(String type, Long userId, String bookingCode, String message) {
+        saveToOutbox(RabbitConfig.ROUTING_KEY, event(type, userId, bookingCode, message), bookingCode);
+    }
+
+    private static Map<String, Object> event(String type, Long userId, String bookingCode, String message) {
+        return Map.of("type", type, "userId", userId, "bookingCode", bookingCode, "message", message);
     }
 
     /**
@@ -84,10 +90,14 @@ public class BookingEventPublisher {
         }).toList());
 
         // Không gửi thẳng: ghi vào outbox cùng giao dịch với đơn, OutboxRelay gửi và gửi lại đến khi thành công
+        saveToOutbox(RabbitConfig.TICKET_SYNC_KEY, payload, booking.getBookingCode());
+    }
+
+    private void saveToOutbox(String routingKey, Map<String, Object> payload, String bookingCode) {
         try {
-            outbox.save(new OutboxEvent(RabbitConfig.TICKET_SYNC_KEY, objectMapper.writeValueAsString(payload)));
+            outbox.save(new OutboxEvent(routingKey, objectMapper.writeValueAsString(payload)));
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Không ghi được sự kiện đồng bộ vé " + booking.getBookingCode(), e);
+            throw new IllegalStateException("Không ghi được sự kiện " + routingKey + " của đơn " + bookingCode, e);
         }
     }
 }

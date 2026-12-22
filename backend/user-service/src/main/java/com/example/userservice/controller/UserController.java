@@ -4,9 +4,11 @@ import com.example.userservice.dto.AdminUserRequest;
 import com.example.userservice.dto.AuthResponse;
 import com.example.userservice.dto.LoginRequest;
 import com.example.userservice.dto.RegisterRequest;
+import com.example.userservice.dto.ResetPasswordRequest;
 import com.example.userservice.dto.UserDTO;
 import com.example.userservice.exception.ForbiddenException;
 import com.example.userservice.exception.UnauthorizedException;
+import com.example.userservice.service.AccountEmailService;
 import com.example.userservice.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -19,8 +21,11 @@ import java.util.Map;
 public class UserController {
     private final UserService service;
 
-    public UserController(UserService service) {
+    private final AccountEmailService accountEmailService;
+
+    public UserController(UserService service, AccountEmailService accountEmailService) {
         this.service = service;
+        this.accountEmailService = accountEmailService;
     }
 
     @GetMapping
@@ -53,6 +58,34 @@ public class UserController {
     @PostMapping("/login")
     public AuthResponse login(@RequestBody LoginRequest request) {
         return service.login(request.getEmail(), request.getPassword());
+    }
+
+    @PostMapping("/forgot-password")
+    public Map<String, String> forgotPassword(@RequestBody Map<String, String> body) {
+        accountEmailService.forgotPassword(body.get("email"));
+        return Map.of("message", "Nếu email đã đăng ký, mã xác nhận sẽ được gửi trong ít phút.");
+    }
+
+    @PostMapping("/reset-password")
+    public Map<String, String> resetPassword(@RequestBody ResetPasswordRequest request) {
+        accountEmailService.resetPassword(request);
+        return Map.of("message", "Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
+    }
+
+    @GetMapping("/email-verification/status")
+    public Map<String, Boolean> emailStatus() {
+        return Map.of("enabled", accountEmailService.isMailEnabled());
+    }
+
+    @PostMapping("/email-verification/send")
+    public Map<String, String> sendVerification(@RequestHeader("X-User-Id") Long userId) {
+        accountEmailService.sendVerification(userId);
+        return Map.of("message", "Đã gửi mã xác minh.");
+    }
+
+    @PostMapping("/email-verification")
+    public UserDTO verifyEmail(@RequestHeader("X-User-Id") Long userId, @RequestBody Map<String, String> body) {
+        return accountEmailService.verify(userId, body.get("code"));
     }
 
     @PostMapping

@@ -23,6 +23,7 @@ import java.util.Set;
 @Service
 public class UserService {
     private static final Set<String> VALID_ROLES = Set.of("USER", "ADMIN");
+    private static final String EMAIL_PATTERN = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
     private final UserRepository repository;
     private final NotificationRepository notificationRepository;
     private final PasswordEncoder passwordEncoder;
@@ -57,6 +58,9 @@ public class UserService {
             throw new BadRequestException("Mật khẩu phải có ít nhất 6 ký tự!");
         }
         String email = request.getEmail().trim();
+        if (!email.matches(EMAIL_PATTERN)) {
+            throw new BadRequestException("Email không hợp lệ!");
+        }
         if (repository.findByEmail(email).isPresent()) {
             throw new BadRequestException("Email này đã được đăng ký!");
         }
@@ -94,7 +98,7 @@ public class UserService {
             throw new BadRequestException("Vui lòng nhập đầy đủ họ tên, email và mật khẩu!");
         }
         String email = request.getEmail().trim().toLowerCase();
-        if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+        if (!email.matches(EMAIL_PATTERN)) {
             throw new BadRequestException("Email không hợp lệ!");
         }
         if (request.getPassword().length() < 6) {
@@ -135,8 +139,9 @@ public class UserService {
                 throw new BadRequestException("Không thể khóa quản trị viên (ADMIN) cuối cùng!");
             }
         }
+        repository.updateStatus(id, nextStatus);
         user.setStatus(nextStatus);
-        UserDTO saved = UserDTO.from(repository.save(user));
+        UserDTO saved = UserDTO.from(user);
         // Báo cho api-gateway: tài khoản bị khóa thì token đang còn hạn cũng bị chặn ngay
         if ("LOCKED".equals(nextStatus)) {
             lockedUserRegistry.markLocked(id);
