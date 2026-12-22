@@ -9,6 +9,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,6 +21,7 @@ import reactor.core.publisher.Mono;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 /**
  * Kiểm tra JWT cho mọi request đi qua Gateway.
@@ -30,10 +32,15 @@ import java.nio.charset.StandardCharsets;
  */
 @Component
 public class JwtAuthFilter implements GlobalFilter, Ordered {
-    private final SecretKey key;
+    // Khóa Redis do user-service ghi khi admin khóa tài khoản (xem LockedUserRegistry ở user-service)
+    private static final String LOCKED_KEY_PREFIX = "user-locked:";
 
-    public JwtAuthFilter(@Value("${jwt.secret}") String secret) {
+    private final SecretKey key;
+    private final ReactiveStringRedisTemplate redis;
+
+    public JwtAuthFilter(@Value("${jwt.secret}") String secret, ReactiveStringRedisTemplate redis) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.redis = redis;
     }
 
     @Override
@@ -61,7 +68,10 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                                 .header("X-User-Id", optClaims.getSubject())
                                 .header("X-User-Role", optClaims.get("role", String.class))
                                 .build();
-                        return chain.filter(exchange.mutate().request(optAuthed).build());
+                        // Tài khoản bị khóa: coi như khách chưa đăng nhập (không gắn X-User-Id)
+                        return isLocked(optClaims.getSubject())
+                                .flatMap(locked -> chain.filter(exchange.mutate()
+                                        .request(locked ? clean : optAuthed).build()));
                     } catch (JwtException | IllegalArgumentException ignored) {
                     }
                 }
@@ -99,7 +109,22 @@ public class JwtAuthFilter implements GlobalFilter, Ordered {
                 .header("X-User-Id", claims.getSubject())
                 .header("X-User-Role", role)
                 .build();
-        return chain.filter(exchange.mutate().request(authed).build());
+        // Tài khoản đã bị khóa thì chặn luôn, kể cả khi token vẫn còn hạn.
+        // Redis lỗi thì cho qua (giống cách giữ ghế: mất Redis vẫn chạy được), đăng nhập mới vẫn bị user-service chặn.
+        return isLocked(claims.getSubject())
+                .flatMap(locked -> locked
+                        ? reject(exchange, HttpStatus.UNAUTHORIZED, "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên!")
+                        : chain.filter(exchange.mutate().request(authed).build()));
+    }
+
+    private Mono<Boolean> isLocked(String userId) {
+        if (userId == null) {
+            return Mono.just(false);
+        }
+        return redis.hasKey(LOCKED_KEY_PREFIX + userId)
+                .timeout(Duration.ofMillis(500))
+                .onErrorReturn(false)
+                .defaultIfEmpty(false);
     }
 
     private boolean isPublic(HttpMethod method, String path) {

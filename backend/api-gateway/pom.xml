@@ -20,6 +20,11 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
         </dependency>
+        <!-- Redis (reactive): kiểm tra tài khoản bị khóa do user-service ghi vào -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
         <!-- Chia tải khi route dùng lb:// -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>

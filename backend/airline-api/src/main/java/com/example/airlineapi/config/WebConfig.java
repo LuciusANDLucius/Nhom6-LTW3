@@ -102,16 +102,19 @@ public class WebConfig implements WebMvcConfigurer {
         }
         String email = claims.getSubject();
         AirlineUser liveUser = email != null ? userRepository.findByEmail(email).orElse(null) : null;
-        if (liveUser != null && liveUser.isLocked()) {
+        // Mọi tài khoản đăng nhập đều nằm trong airline_users: không còn tìm thấy nghĩa là đã bị xóa,
+        // nên từ chối luôn thay vì tin role/stationCode ghi trong token (token còn sống tới 8 giờ).
+        if (liveUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản nhân viên không còn tồn tại");
+        }
+        if (liveUser.isLocked()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản nhân viên đã bị khóa");
         }
-        String role = liveUser != null ? liveUser.getRole() : claims.get("role", String.class);
+        String role = liveUser.getRole();
         if (role == null || !AirlineUser.VALID_ROLES.contains(role)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản không có vai trò hợp lệ trong hệ thống hãng bay");
         }
-        String station = liveUser != null
-                ? liveUser.getStationCode()
-                : (claims.get("stationCode", String.class) != null ? claims.get("stationCode", String.class) : AirlineUser.STATION_ALL);
+        String station = liveUser.getStationCode();
 
         request.setAttribute(ACTOR_ATTRIBUTE, email);
         request.setAttribute(ROLE_ATTRIBUTE, role);

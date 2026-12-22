@@ -602,10 +602,12 @@ public class BookingService {
             throw new BadRequestException("Chỉ có thể duyệt hoàn tiền cho đơn ở trạng thái REFUND_PENDING hoặc CANCELLED_BY_AIRLINE!");
         }
 
+        // Chỉ hoàn số tiền đã được ghi nhận lúc hủy. Đơn hãng hủy khi khách chưa thanh toán có refundAmount = 0,
+        // không được lấy totalPrice làm số tiền hoàn (tránh hoàn tiền cho đơn chưa từng trả).
         BigDecimal amount = booking.getRefundAmount();
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            amount = booking.getTotalPrice() != null ? booking.getTotalPrice() : BigDecimal.ZERO;
-            booking.setRefundAmount(amount);
+            throw new BadRequestException("Đơn " + booking.getBookingCode()
+                    + " không có khoản tiền nào cần hoàn (khách chưa thanh toán hoặc số tiền hoàn bằng 0)!");
         }
         String ref = (refundReference != null && !refundReference.trim().isEmpty())
                 ? refundReference.trim()

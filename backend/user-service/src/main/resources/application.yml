@@ -13,6 +13,13 @@ spring:
     hibernate:
       ddl-auto: update   # tự động tạo hoặc cập nhật bảng từ Entity
     open-in-view: false
+  # Redis trong docker-compose chạy ở cổng 6380 trên máy (lưu danh sách tài khoản bị khóa)
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      timeout: 500ms          # Redis chết thì không làm chậm việc khóa tài khoản / khởi động
+      connect-timeout: 500ms
 eureka:
   instance:
     hostname: localhost

@@ -193,6 +193,12 @@ export function Pagination({ page, totalPages, total, pageSize, onPage }) {
   );
 }
 
+// Đơn đang chờ admin duyệt hoàn tiền: phải có số tiền hoàn > 0
+// (đơn hãng hủy khi khách chưa thanh toán có refundAmount = 0, không có gì để hoàn)
+export function needsRefund(b) {
+  return (b.status === 'REFUND_PENDING' || b.status === 'CANCELLED_BY_AIRLINE') && Number(b.refundAmount || 0) > 0;
+}
+
 export function durationText(dep, arr) {
   const min = Math.round((new Date(arr) - new Date(dep)) / 60000);
   if (!Number.isFinite(min) || min <= 0) return '-';

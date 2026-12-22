@@ -17,7 +17,9 @@ import com.example.airlineapi.exception.NotFoundException;
 import com.example.airlineapi.model.AircraftRecord;
 import com.example.airlineapi.model.FlightRecord;
 import com.example.airlineapi.model.OperationPhase;
+import com.example.airlineapi.model.CheckInRecord;
 import com.example.airlineapi.repository.AircraftRepository;
+import com.example.airlineapi.repository.CheckInRepository;
 import com.example.airlineapi.repository.FlightRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,15 +66,18 @@ public class FlightCatalogService {
     private final AircraftRepository aircraftRepository;
     private final AircraftFleetService fleetService;
     private final FlightGenerator generator;
+    private final CheckInRepository checkInRepository;
 
     public FlightCatalogService(FlightRepository repository,
                                 AircraftRepository aircraftRepository,
                                 AircraftFleetService fleetService,
-                                FlightGenerator generator) {
+                                FlightGenerator generator,
+                                CheckInRepository checkInRepository) {
         this.repository = repository;
         this.aircraftRepository = aircraftRepository;
         this.fleetService = fleetService;
         this.generator = generator;
+        this.checkInRepository = checkInRepository;
     }
 
     /** Chuyến bay công khai (chỉ PUBLISHED) theo khoảng ngày bay gốc, lọc theo tuyến và mã máy bay; sắp theo giờ đi. */
@@ -577,8 +582,11 @@ public class FlightCatalogService {
             throw new BadRequestException("Tàu bay mới trùng với tàu bay đang phân bổ (" + oldCode + ")");
         }
 
+        AircraftRecord newAircraft = aircraftRepository.findByCode(newCode)
+                .orElseThrow(() -> new BadRequestException("Không tìm thấy tàu bay " + newCode + " trong đội tàu bay"));
         validateAircraftSchedule(newCode, current.getFlightDate(),
                 current.getDepartureTime(), current.getArrivalTime(), current.getFlightId());
+        validateSwapCapacity(current, newAircraft);
 
         current.setAircraftCode(newCode);
         current.setAircraftType(resolveAircraftType(newCode, null));
@@ -590,6 +598,28 @@ public class FlightCatalogService {
         current.setUpdatedAt(now);
         FlightData saved = repository.save(current).toData();
         return new SwapAircraftResult(saved, oldCode);
+    }
+
+    // Tàu bay thay thế phải đủ ghế cho số vé đã bán ở từng khoang (thương gia / phổ thông),
+    // nếu không sẽ có khách đã mua vé mà không còn chỗ trên tàu mới.
+    private void validateSwapCapacity(FlightRecord flight, AircraftRecord newAircraft) {
+        List<CheckInRecord> tickets = checkInRepository.findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(
+                flight.getFlightNumber(), flight.getFlightDate());
+        long businessSold = 0;
+        long economySold = 0;
+        for (CheckInRecord t : tickets) {
+            if (!"ACTIVE".equals(t.getTicketStatus())) continue;
+            if ("business".equalsIgnoreCase(t.getFareClass())) {
+                businessSold++;
+            } else {
+                economySold++;
+            }
+        }
+        if (businessSold > newAircraft.getBusinessSeats() || economySold > newAircraft.getEconomySeats()) {
+            throw new BadRequestException("Tàu bay " + newAircraft.getCode() + " không đủ chỗ: đã bán "
+                    + businessSold + " vé thương gia / " + economySold + " vé phổ thông, tàu mới chỉ có "
+                    + newAircraft.getBusinessSeats() + " / " + newAircraft.getEconomySeats() + " ghế");
+        }
     }
 
     /**

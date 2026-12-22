@@ -14,6 +14,7 @@ import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -160,6 +161,8 @@ public class FlightEventListener {
             Booking fresh = bookingRepository.findById(pending.getId()).orElse(null);
             if (fresh == null || !"PENDING_PAYMENT".equals(fresh.getStatus())) return;
             fresh.setStatus("CANCELLED_BY_AIRLINE");
+            // Khách chưa thanh toán nên không có khoản nào phải hoàn (giống hủy đơn PENDING_PAYMENT ở BookingService)
+            fresh.setRefundAmount(BigDecimal.ZERO);
             fresh.setCancelReason(reason != null ? reason : "Hãng hủy chuyến khi đang chờ thanh toán");
             fresh.setExchangeEligible(false);
             bookingRepository.save(fresh);

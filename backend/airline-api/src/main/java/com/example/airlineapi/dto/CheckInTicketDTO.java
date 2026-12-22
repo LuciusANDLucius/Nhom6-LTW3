@@ -37,8 +37,24 @@ public record CheckInTicketDTO(
         LocalDateTime boardedAt) {
 
     public static CheckInTicketDTO of(CheckInRecord r) {
+        return build(r, r.getIdNumber());
+    }
+
+    // Dùng cho các API công khai (Online Check-in): che số CCCD/hộ chiếu, chỉ để lộ 4 số cuối
+    public static CheckInTicketDTO forPassenger(CheckInRecord r) {
+        return build(r, maskIdNumber(r.getIdNumber()));
+    }
+
+    static String maskIdNumber(String idNumber) {
+        if (idNumber == null || idNumber.isBlank()) return idNumber;
+        String id = idNumber.trim();
+        if (id.length() <= 4) return "****";
+        return "*".repeat(id.length() - 4) + id.substring(id.length() - 4);
+    }
+
+    private static CheckInTicketDTO build(CheckInRecord r, String idNumber) {
         return new CheckInTicketDTO(
-                r.getId(), r.getBookingCode(), r.getPassengerName(), r.getIdNumber(),
+                r.getId(), r.getBookingCode(), r.getPassengerName(), idNumber,
                 r.getFlightNumber(), r.getFlightDate(), r.getDepartureAirport(), r.getArrivalAirport(),
                 r.getDepartureTime(), r.getSeatNumber(), r.getFareClass(),
                 r.getTicketStatus(), r.getCheckinStatus(), r.getBoardingPassCode(),

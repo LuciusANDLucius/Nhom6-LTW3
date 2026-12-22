@@ -19,11 +19,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -167,7 +169,7 @@ public class CheckInService {
                 eligibility.eligible(),
                 eligibility.message(),
                 flightData,
-                records.stream().map(CheckInTicketDTO::of).toList());
+                records.stream().map(CheckInTicketDTO::forPassenger).toList());
     }
 
     /** Hành khách tự làm thủ tục Online Check-in trên hệ thống hãng và nhận thẻ lên máy bay. */
@@ -189,12 +191,12 @@ public class CheckInService {
         List<CheckInTicketDTO> result = new ArrayList<>();
         for (CheckInRecord rec : targets) {
             if ("CHECKED_IN".equals(rec.getCheckinStatus()) || "BOARDED".equals(rec.getCheckinStatus())) {
-                result.add(CheckInTicketDTO.of(rec));
+                result.add(CheckInTicketDTO.forPassenger(rec));
                 continue;
             }
             performCheckIn(rec, liveFlight, baggage, req.getCheckedBaggageWeightKg(),
                     req.getSpecialServiceCode(), req.getSeatNumber(), "ONLINE", "PASSENGER");
-            result.add(CheckInTicketDTO.of(rec));
+            result.add(CheckInTicketDTO.forPassenger(rec));
         }
         return result;
     }
@@ -205,7 +207,7 @@ public class CheckInService {
         List<CheckInRecord> records = findAndVerifyForPassenger(bookingCode, lastName);
         List<CheckInTicketDTO> passes = records.stream()
                 .filter(r -> "CHECKED_IN".equals(r.getCheckinStatus()) || "BOARDED".equals(r.getCheckinStatus()))
-                .map(CheckInTicketDTO::of)
+                .map(CheckInTicketDTO::forPassenger)
                 .toList();
         if (passes.isEmpty()) {
             throw new BadRequestException("Mã đặt chỗ " + bookingCode.trim().toUpperCase()
@@ -630,6 +632,25 @@ public class CheckInService {
         return norm;
     }
 
+    // Bỏ dấu tiếng Việt, viết hoa, gộp khoảng trắng: "Nguyễn  Văn An" -> "NGUYEN VAN AN"
+    static String normalizeName(String name) {
+        if (name == null) return "";
+        String noAccent = Normalizer.normalize(name.trim(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replace('đ', 'd').replace('Đ', 'D');
+        return noAccent.toUpperCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    // Khớp khi khách nhập đúng nguyên phần HỌ (các từ đầu), phần TÊN (các từ cuối) hoặc cả họ tên.
+    // Không chấp nhận một đoạn chữ bất kỳ nằm giữa tên (VD: "A" khớp mọi tên có chữ A).
+    static boolean nameMatches(String passengerName, String normalizedQuery) {
+        String full = normalizeName(passengerName);
+        if (full.isEmpty() || normalizedQuery.isEmpty()) return false;
+        return full.equals(normalizedQuery)
+                || full.startsWith(normalizedQuery + " ")
+                || full.endsWith(" " + normalizedQuery);
+    }
+
     private List<CheckInRecord> findAndVerifyForPassenger(String bookingCode, String lastName) {
         if (bookingCode == null || bookingCode.isBlank()) {
             throw new BadRequestException("Vui lòng nhập mã đặt chỗ (bookingCode)");
@@ -643,9 +664,12 @@ public class CheckInService {
         if (lastName == null || lastName.isBlank()) {
             throw new BadRequestException("Vui lòng nhập họ/tên hành khách để xác thực");
         }
-        String queryName = lastName.trim().toLowerCase();
+        String queryName = normalizeName(lastName);
+        if (queryName.length() < 2) {
+            throw new BadRequestException("Vui lòng nhập đầy đủ họ hoặc tên hành khách để xác thực");
+        }
         boolean matches = records.stream()
-                .anyMatch(r -> r.getPassengerName() != null && r.getPassengerName().toLowerCase().contains(queryName));
+                .anyMatch(r -> nameMatches(r.getPassengerName(), queryName));
         if (!matches) {
             throw new BadRequestException("Họ/tên hành khách không khớp với mã đặt chỗ " + code);
         }

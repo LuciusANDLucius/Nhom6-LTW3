@@ -12,6 +12,7 @@ import com.example.userservice.model.User;
 import com.example.userservice.repository.NotificationRepository;
 import com.example.userservice.repository.UserRepository;
 import com.example.userservice.security.JwtUtil;
+import com.example.userservice.security.LockedUserRegistry;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,13 +27,15 @@ public class UserService {
     private final NotificationRepository notificationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final LockedUserRegistry lockedUserRegistry;
 
     public UserService(UserRepository repository, NotificationRepository notificationRepository,
-                       PasswordEncoder passwordEncoder, JwtUtil jwtUtil) {
+                       PasswordEncoder passwordEncoder, JwtUtil jwtUtil, LockedUserRegistry lockedUserRegistry) {
         this.repository = repository;
         this.notificationRepository = notificationRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
+        this.lockedUserRegistry = lockedUserRegistry;
     }
 
     public List<UserDTO> getAll() {
@@ -133,7 +136,14 @@ public class UserService {
             }
         }
         user.setStatus(nextStatus);
-        return UserDTO.from(repository.save(user));
+        UserDTO saved = UserDTO.from(repository.save(user));
+        // Báo cho api-gateway: tài khoản bị khóa thì token đang còn hạn cũng bị chặn ngay
+        if ("LOCKED".equals(nextStatus)) {
+            lockedUserRegistry.markLocked(id);
+        } else {
+            lockedUserRegistry.markActive(id);
+        }
+        return saved;
     }
 
     private String normalizeRole(String raw, String fallback) {

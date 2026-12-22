@@ -6,7 +6,7 @@ import {
   IconTicket,
   IconUsers,
 } from '../../components/adminIcons';
-import { EmptyRow, StatCard, StatusBadge, durationText } from '../../components/adminUi';
+import { EmptyRow, StatCard, StatusBadge, durationText, needsRefund } from '../../components/adminUi';
 import { formatDateTime, formatMoney } from '../../utils/formatters';
 
 function shortMoney(v) {
@@ -33,7 +33,7 @@ export default function DashboardPage({ flights, airports, bookings, users, onNa
     [bookings]
   );
   const refundPendingCount = useMemo(
-    () => bookings.filter((b) => b.status === 'REFUND_PENDING' || b.status === 'CANCELLED_BY_AIRLINE').length,
+    () => bookings.filter(needsRefund).length,
     [bookings]
   );
   const totalRevenue = confirmedBookings.reduce((sum, b) => sum + Number(b.totalPrice || 0), 0);

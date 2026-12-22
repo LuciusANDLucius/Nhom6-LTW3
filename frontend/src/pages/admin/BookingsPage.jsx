@@ -11,7 +11,7 @@ import {
   IconSearch,
   IconTicket,
 } from '../../components/adminIcons';
-import { EmptyRow, Pagination, StatCard, StatusBadge } from '../../components/adminUi';
+import { EmptyRow, Pagination, StatCard, StatusBadge, needsRefund } from '../../components/adminUi';
 import { FARE_NAMES } from '../../data/bookingConstants';
 import { formatDateTime, formatMoney } from '../../utils/formatters';
 
@@ -88,7 +88,7 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
   const pendingRefundTotal = useMemo(
     () =>
       filtered
-        .filter((b) => b.status === 'REFUND_PENDING' || b.status === 'CANCELLED_BY_AIRLINE')
+        .filter(needsRefund)
         .reduce((sum, b) => sum + Number(b.refundAmount || 0), 0),
     [filtered]
   );
@@ -142,7 +142,7 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
 
   const handleApproveRefund = async (booking) => {
     const ref = window.prompt(
-      `Duyệt hoàn tiền ${formatMoney(Number(booking.refundAmount || booking.totalPrice || 0))} cho đơn ${
+      `Duyệt hoàn tiền ${formatMoney(Number(booking.refundAmount || 0))} cho đơn ${
         booking.bookingCode
       }.\nNhập mã giao dịch hoàn tiền (để trống để tự sinh):`,
       ''
@@ -179,7 +179,7 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
           tone="amber"
           label="Chờ duyệt hoàn tiền"
           value={formatMoney(pendingRefundTotal)}
-          sub={`${(statusCounts.REFUND_PENDING || 0) + (statusCounts.CANCELLED_BY_AIRLINE || 0)} đơn đang chờ xử lý`}
+          sub={`${filtered.filter(needsRefund).length} đơn đang chờ xử lý`}
         />
         <StatCard
           icon={<IconCheckCircle className="h-5 w-5" />}
@@ -260,8 +260,7 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                 const isPending = b.status === 'PENDING_PAYMENT';
                 const isActivePaid = b.status === 'CONFIRMED' || b.status === 'EXCHANGED';
                 const canCancel = (isPending || isActivePaid) && notDeparted;
-                const canApproveRefund =
-                  b.status === 'REFUND_PENDING' || b.status === 'CANCELLED_BY_AIRLINE';
+                const canApproveRefund = needsRefund(b);
 
                 return (
                   <tr key={b.id}>

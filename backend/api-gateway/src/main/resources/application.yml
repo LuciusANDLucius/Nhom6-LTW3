@@ -4,6 +4,13 @@ server:
 spring:
   application:
     name: api-gateway
+  # Redis trong docker-compose chạy ở cổng 6380 trên máy (đọc danh sách tài khoản bị khóa)
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      timeout: 500ms          # Redis chậm/chết thì bỏ qua kiểm tra nhanh, không làm treo mọi request
+      connect-timeout: 500ms
   cloud:
     gateway:
       globalcors:
