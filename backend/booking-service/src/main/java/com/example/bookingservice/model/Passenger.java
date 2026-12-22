@@ -1,5 +1,8 @@
 package com.example.bookingservice.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import jakarta.persistence.*;
 
 @Entity
@@ -21,7 +24,35 @@ public class Passenger {
     @Column(length = 10, nullable = true)
     private String seatNumber;
 
+    private static final Pattern BAGGAGE_KG = Pattern.compile("baggage=(\\d+)kg");
+    public static final String ADULT = "ADULT";
+    public static final String CHILD = "CHILD";
+    public static final String INFANT = "INFANT";
+
+    @Column(length = 10, nullable = true)
+    private String passengerType;    // null = đơn cũ, coi là người lớn
+
+    @Column(length = 10, nullable = true)
+    private String gender;
+
+    private java.time.LocalDate dateOfBirth;
+
+    private String guardianName;     // chỉ em bé: người lớn đi kèm
+
+    private String servicesDetail;
+
     public Passenger() {}
+
+    public String getPassengerType() { return passengerType == null ? ADULT : passengerType; }
+    public void setPassengerType(String passengerType) { this.passengerType = passengerType; }
+    public String getGender() { return gender; }
+    public void setGender(String gender) { this.gender = gender; }
+    public java.time.LocalDate getDateOfBirth() { return dateOfBirth; }
+    public void setDateOfBirth(java.time.LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
+    public String getGuardianName() { return guardianName; }
+    public void setGuardianName(String guardianName) { this.guardianName = guardianName; }
+    public String getServicesDetail() { return servicesDetail; }
+    public void setServicesDetail(String servicesDetail) { this.servicesDetail = servicesDetail; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -40,4 +71,12 @@ public class Passenger {
 
     public String getSeatNumber() { return seatNumber; }
     public void setSeatNumber(String seatNumber) { this.seatNumber = seatNumber; }
+
+    // Gói hành lý ký gửi đã mua (kg), đọc từ servicesDetail, ví dụ "baggage=20kg; insurance"
+    @JsonIgnore
+    public int getPurchasedBaggageKg() {
+        if (servicesDetail == null) return 0;
+        Matcher m = BAGGAGE_KG.matcher(servicesDetail);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
 }

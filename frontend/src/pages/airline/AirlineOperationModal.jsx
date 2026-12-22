@@ -36,9 +36,11 @@ export default function AirlineOperationModal({ flight, saving, onSave, onClose 
   }, [flight.nextAllowedPhases, currentPhase]);
 
   const defaultNext = useMemo(() => {
+    // Còn hơn 3 giờ mới bay thì máy chủ chưa cho chuyển tiến trình: giữ nguyên để vẫn sửa được cổng / ghi chú
+    const tooEarly = new Date(flight.departureTime).getTime() - Date.now() > 3 * 60 * 60 * 1000;
     const forward = [...allowedSet].find((p) => p !== currentPhase);
-    return forward || currentPhase;
-  }, [allowedSet, currentPhase]);
+    return (!tooEarly && forward) || currentPhase;
+  }, [allowedSet, currentPhase, flight.departureTime]);
 
   const [operationPhase, setOperationPhase] = useState(defaultNext);
   const [gate, setGate] = useState(flight.gate || 'G01');

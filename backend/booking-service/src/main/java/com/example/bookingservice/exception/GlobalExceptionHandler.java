@@ -1,6 +1,7 @@
 package com.example.bookingservice.exception;
 
 import feign.FeignException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,26 @@ public class GlobalExceptionHandler {
     }
 
     // flight-service tắt hoặc trả lỗi khi booking gọi sang
+    @ExceptionHandler(SeatRejectedException.class)
+    public ResponseEntity<ErrorResponse> handleSeatRejected(SeatRejectedException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(HttpStatus.CONFLICT.value(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(AirlineUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleAirlineUnavailable(AirlineUnavailableException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse(HttpStatus.SERVICE_UNAVAILABLE.value(), ex.getMessage()));
+    }
+
+    // Mạch tới hãng đang mở (hãng lỗi liên tục): báo ngay, không chờ timeout
+    @ExceptionHandler(CallNotPermittedException.class)
+    public ResponseEntity<ErrorResponse> handleCircuitOpen(CallNotPermittedException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                        "Hệ thống hãng bay tạm thời không phản hồi, vui lòng thử lại sau ít phút!"));
+    }
+
     @ExceptionHandler(FeignException.class)
     public ResponseEntity<ErrorResponse> handleFeign(FeignException e) {
         log.error("Lỗi khi gọi flight-service", e);

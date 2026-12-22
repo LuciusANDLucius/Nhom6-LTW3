@@ -99,6 +99,10 @@ public class FlightRecord {
     @Column(name = "publish_status", length = 20)
     private String publishStatus = PUBLISH_PUBLISHED;   // DRAFT | PUBLISHED
 
+    // updatable = false: chỉ câu UPDATE trong FlightRepository được đổi, lưu cả thực thể không ghi đè bộ đếm
+    @Column(name = "checkin_sequence", updatable = false)
+    private Integer checkinSequence;
+
     @Column(name = "flight_closed")
     private Boolean flightClosed = false;
 

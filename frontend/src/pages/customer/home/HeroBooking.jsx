@@ -81,13 +81,19 @@ export default function HeroBooking({
       key === 'adults' ? 1 : 0,
       Math.min(9, searchParams[key] + delta)
     );
-    onSearchParamsChange({ ...searchParams, [key]: next });
+    const updated = { ...searchParams, [key]: next };
+    // Tối đa 9 khách; mỗi người lớn kèm 1 em bé
+    if (updated.adults + updated.children + updated.infants > 9) return;
+    updated.infants = Math.min(updated.infants, updated.adults);
+    onSearchParamsChange(updated);
   };
 
   const handleApplySlidePromo = () => {
     setExpanded(true);
-    onSearchParamsChange({ ...searchParams, promoCode: currentSlide.promoCode });
-    if (onNotify) {
+    if (currentSlide.promoCode) {
+      onSearchParamsChange({ ...searchParams, promoCode: currentSlide.promoCode });
+    }
+    if (onNotify && currentSlide.promoCode) {
       onNotify(`Đã áp dụng mã ưu đãi ${currentSlide.promoCode} từ banner!`);
     }
     const el = document.getElementById('booking-widget');
@@ -103,7 +109,7 @@ export default function HeroBooking({
         <div
           className="relative w-full aspect-[2/1] min-h-[300px] max-h-[640px] xl:max-h-[700px] cursor-pointer select-none"
           onClick={handleApplySlidePromo}
-          title={`Nhấn để áp dụng mã ${currentSlide.promoCode}`}
+          title={currentSlide.promoCode ? `Nhấn để áp dụng mã ${currentSlide.promoCode}` : 'Nhấn để đặt vé'}
         >
           {HERO_SLIDES.map((slide, idx) => (
             <img

@@ -14,6 +14,14 @@ spring:
       ddl-auto: update   # tự tạo/cập nhật bảng từ Entity (database/05_airline_db.sql dùng cho lần dựng MySQL đầu tiên)
     open-in-view: false
   rabbitmq:
+    listener:
+      simple:
+        retry:
+          enabled: true          # xử lý lỗi thì thử lại 5 lần (2s, 4s, 8s, 16s) rồi mới chuyển sang hàng đợi lỗi
+          max-attempts: 5
+          initial-interval: 2s
+          multiplier: 2
+          max-interval: 30s
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
@@ -28,6 +36,8 @@ airline-api:
   # Khóa cho các endpoint /v1/admin/** (header X-Internal-Key). Để trống thì endpoint admin bị khóa.
   # Đặt bằng biến môi trường AIRLINE_API_INTERNAL_KEY (xem backend/.env.example), không ghi vào file này.
   internal-key: ${AIRLINE_API_INTERNAL_KEY:}
+  # Khóa đối tác cho /v1/partner/** (sàn bán vé chốt / nhả ghế). Phải giống airline.partner-key của booking-service.
+  partner-key: ${AIRLINE_PARTNER_KEY:vivuair-partner-dev-key}
   # Đăng nhập của nhân viên hãng (trang /airline). Khóa ký JWT riêng, KHÔNG dùng chung với JWT của sàn.
   jwt:
     secret: ${AIRLINE_JWT_SECRET:airline-api-dev-only-secret-key-change-me-please}

@@ -9,9 +9,11 @@ import com.example.airlineapi.exception.BadRequestException;
 import com.example.airlineapi.exception.NotFoundException;
 import com.example.airlineapi.model.AircraftMaintenanceRecord;
 import com.example.airlineapi.model.AircraftRecord;
+import com.example.airlineapi.model.CheckInRecord;
 import com.example.airlineapi.model.FlightRecord;
 import com.example.airlineapi.repository.AircraftMaintenanceRepository;
 import com.example.airlineapi.repository.AircraftRepository;
+import com.example.airlineapi.repository.CheckInRepository;
 import com.example.airlineapi.repository.FlightRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,15 +33,18 @@ public class AircraftFleetService {
     private final AircraftRepository aircraftRepository;
     private final AircraftMaintenanceRepository maintenanceRepository;
     private final FlightRepository flightRepository;
+    private final CheckInRepository checkInRepository;
     private final AuditLogService audit;
 
     public AircraftFleetService(AircraftRepository aircraftRepository,
                                 AircraftMaintenanceRepository maintenanceRepository,
                                 FlightRepository flightRepository,
+                                CheckInRepository checkInRepository,
                                 AuditLogService audit) {
         this.aircraftRepository = aircraftRepository;
         this.maintenanceRepository = maintenanceRepository;
         this.flightRepository = flightRepository;
+        this.checkInRepository = checkInRepository;
         this.audit = audit;
     }
 
@@ -117,12 +122,35 @@ public class AircraftFleetService {
         if (req.getNote() != null) {
             record.setNote(cut(req.getNote().trim(), 255));
         }
+        assertCapacityForSoldTickets(record);
         record.setUpdatedAt(LocalDateTime.now());
         AircraftRecord saved = aircraftRepository.save(record);
         audit.record(actor, "UPDATE_AIRCRAFT", code,
                 "Cập nhật tàu bay " + code + " (" + saved.getAircraftType() + ", " + saved.getHomeBase()
                         + ", trạng thái " + saved.getStatus() + ")");
         return AircraftDTO.from(saved);
+    }
+
+    // Không cho thu nhỏ cấu hình ghế xuống dưới số vé đã bán của bất kỳ chuyến sắp bay nào đang dùng tàu này
+    private void assertCapacityForSoldTickets(AircraftRecord aircraft) {
+        LocalDate today = LocalDate.now();
+        for (FlightRecord f : flightRepository
+                .findByAircraftCodeAndFlightDateBetweenOrderByFlightDateAscLegSequenceAscDepartureTimeAsc(
+                        aircraft.getCode(), today, today.plusYears(1))) {
+            if ("CANCELLED".equalsIgnoreCase(f.getStatus()) || f.getDepartureTime().isBefore(LocalDateTime.now())) continue;
+            long business = 0;
+            long economy = 0;
+            for (CheckInRecord t : checkInRepository.findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(
+                    f.getFlightNumber(), f.getFlightDate())) {
+                if (!"ACTIVE".equalsIgnoreCase(t.getTicketStatus()) || !t.occupiesSeat()) continue;
+                if ("business".equalsIgnoreCase(t.getFareClass())) business++;
+                else economy++;
+            }
+            if (business > aircraft.getBusinessSeats() || economy > aircraft.getEconomySeats()) {
+                throw new BadRequestException("Chuyến " + f.getFlightId() + " đã bán " + business + " vé thương gia / "
+                        + economy + " vé phổ thông, không thể giảm số ghế của tàu " + aircraft.getCode() + " xuống thấp hơn");
+            }
+        }
     }
 
     @Transactional

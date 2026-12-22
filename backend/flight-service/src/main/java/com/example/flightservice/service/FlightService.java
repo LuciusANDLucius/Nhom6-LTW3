@@ -25,6 +25,8 @@ import java.util.Set;
 
 @Service
 public class FlightService {
+    // Ngừng bán vé 60 phút trước giờ bay
+    private static final long SALES_CUTOFF_MINUTES = 60;
     private static final Set<String> VALID_FLIGHT_STATUSES = Set.of("SCHEDULED", "DELAYED", "CANCELLED");
     private static final Set<String> VALID_SEAT_STATUSES = Set.of("AVAILABLE", "HELD", "BOOKED", "BLOCKED");
 
@@ -76,7 +78,7 @@ public class FlightService {
                 .findByDepartureAirportIdAndArrivalAirportIdAndDepartureTimeBetweenOrderByDepartureTime(
                         dep.getId(), arr.getId(), date.atStartOfDay(), date.plusDays(1).atStartOfDay())
                 .stream()
-                .filter(f -> f.getDepartureTime().isAfter(LocalDateTime.now()))   // ẩn chuyến đã cất cánh
+                .filter(f -> f.getDepartureTime().isAfter(LocalDateTime.now().plusMinutes(SALES_CUTOFF_MINUTES)))   // ngừng bán trước giờ bay
                 .map(this::toDto).toList();
     }
 
@@ -92,7 +94,7 @@ public class FlightService {
                 .findByDepartureAirportIdAndArrivalAirportIdAndDepartureTimeBetweenOrderByDepartureTime(
                         dep.getId(), arr.getId(), dateFrom.atStartOfDay(), dateTo.plusDays(1).atStartOfDay())
                 .stream()
-                .filter(f -> f.getDepartureTime().isAfter(now))
+                .filter(f -> f.getDepartureTime().isAfter(now.plusMinutes(SALES_CUTOFF_MINUTES)))
                 .map(this::toDto).toList();
     }
 

@@ -1,79 +1,57 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { voucherApi } from '../../../api/client';
 import { useLanguage } from '../../../i18n/LanguageContext';
 
-const VOUCHERS = [
-  {
-    id: 'v-0dong',
-    value: '0Đ',
-    unit: 'SIÊU SALE',
-    stubGradient: 'bg-gradient-to-br from-[#D71920] via-[#E1251B] to-[#F97316]',
-    btnStyle: 'bg-vj-red text-white hover:bg-vj-redDark',
-    title: 'Thứ 6 Siêu Sale — Vé 0đ',
-    subtitle: 'Nội địa & quốc tế • HSD 31/12',
-    detail: 'Áp dụng khung giờ vàng 12h – 14h mỗi ngày khi đặt vé trực tuyến tại Vi Vu Air.',
-    code: 'VIVU0DONG',
-  },
-  {
-    id: 'v-deluxe',
-    value: '-20%',
-    unit: 'TIỆN ÍCH',
-    stubGradient: 'bg-gradient-to-br from-[#D97706] via-[#F59E0B] to-[#FBBF24]',
-    btnStyle: 'bg-amber-500 text-white hover:bg-amber-600',
-    title: 'Giảm 20% hạng Tiện Ích',
-    subtitle: 'Tặng 20kg ký gửi & đổi lịch free',
-    detail: 'Áp dụng cho đơn đặt vé từ 1.500.000đ hạng Tiện ích trên toàn mạng bay.',
-    code: 'DELUXE20',
-  },
-  {
-    id: 'v-business',
-    value: '-350K',
-    unit: 'THƯƠNG GIA',
-    stubGradient: 'bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#334155]',
-    btnStyle: 'bg-slate-900 text-amber-300 hover:bg-slate-800',
-    title: 'Giảm 350K hạng Thương gia',
-    subtitle: 'Phòng chờ VIP & ghế nằm A330',
-    detail: 'Áp dụng cho giao dịch từ 3.000.000đ hạng Thương gia hoặc Cao cấp.',
-    code: 'SKYBOSS350',
-  },
-  {
-    id: 'v-vnpay',
-    value: '-150K',
-    unit: 'VNPAY-QR',
-    stubGradient: 'bg-gradient-to-br from-[#00468B] via-[#005BAA] to-[#0284C7]',
-    btnStyle: 'bg-[#005BAA] text-white hover:bg-[#00468B]',
-    title: 'Giảm 150K qua VNPAY-QR',
-    subtitle: 'Đơn từ 1.5 triệu • HSD 30/12',
-    detail: 'Mỗi khách hàng được áp dụng 01 lần/tháng khi thanh toán qua VNPAY-QR.',
-    code: 'VNPAY150',
-  },
-  {
-    id: 'v-momo',
-    value: '-100K',
-    unit: 'VÍ MOMO',
-    stubGradient: 'bg-gradient-to-br from-[#880E4F] via-[#A50064] to-[#E11D48]',
-    btnStyle: 'bg-[#A50064] text-white hover:bg-[#880E4F]',
-    title: 'Giảm 100K qua Ví MoMo',
-    subtitle: 'Chặng Phú Quốc, Đà Lạt cuối tuần',
-    detail: 'Áp dụng cho chuyến bay khởi hành thứ 6, thứ 7 và Chủ nhật thanh toán bằng MoMo.',
-    code: 'MOMO100K',
-  },
-  {
-    id: 'v-intl',
-    value: '-200K',
-    unit: 'QUỐC TẾ',
-    stubGradient: 'bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0D9488]',
-    btnStyle: 'bg-[#047857] text-white hover:bg-[#065F46]',
-    title: 'Giảm 200K bay Seoul & Tokyo',
-    subtitle: 'Đơn từ 2.5 triệu • Hàn – Nhật',
-    detail: 'Số lượng mã có hạn mỗi ngày. Áp dụng cho đặt chỗ từ 2 hành khách trở lên.',
-    code: 'ASIA200K',
-  },
+// Màu thẻ luân phiên; nội dung lấy từ bảng voucher của sàn (admin tạo, sửa, tạm ngưng)
+const CARD_STYLES = [
+  { stubGradient: 'bg-gradient-to-br from-[#D71920] via-[#E1251B] to-[#F97316]', btnStyle: 'bg-vj-red text-white hover:bg-vj-redDark' },
+  { stubGradient: 'bg-gradient-to-br from-[#D97706] via-[#F59E0B] to-[#FBBF24]', btnStyle: 'bg-amber-500 text-white hover:bg-amber-600' },
+  { stubGradient: 'bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#334155]', btnStyle: 'bg-slate-900 text-amber-300 hover:bg-slate-800' },
+  { stubGradient: 'bg-gradient-to-br from-[#00468B] via-[#005BAA] to-[#0284C7]', btnStyle: 'bg-[#005BAA] text-white hover:bg-[#00468B]' },
 ];
+
+const vnd = (n) => `${Number(n).toLocaleString('vi-VN')}đ`;
+
+function toCard(voucher, index) {
+  const percent = voucher.discountType === 'PERCENT';
+  const conditions = [
+    Number(voucher.minOrderAmount) > 0 && `Đơn từ ${vnd(voucher.minOrderAmount)}`,
+    voucher.endAt && `HSD ${new Date(voucher.endAt).toLocaleDateString('vi-VN')}`,
+  ].filter(Boolean);
+  return {
+    ...CARD_STYLES[index % CARD_STYLES.length],
+    id: voucher.id,
+    code: voucher.code,
+    value: percent ? `-${Number(voucher.discountValue)}%` : `-${Math.round(voucher.discountValue / 1000)}K`,
+    unit: 'GIẢM GIÁ',
+    title: voucher.description || `Mã ${voucher.code}`,
+    subtitle: conditions.join(' • ') || 'Áp dụng cho mọi đơn',
+    detail: [
+      voucher.description,
+      Number(voucher.maxDiscountAmount) > 0 && `Giảm tối đa ${vnd(voucher.maxDiscountAmount)}`,
+      voucher.perUserLimit && `Mỗi khách dùng tối đa ${voucher.perUserLimit} lần`,
+    ].filter(Boolean).join('. '),
+  };
+}
+
+const MIN_CARDS_PER_LOOP = 6;
 
 export default function PromoSection({ onApplyPromo }) {
   const { t } = useLanguage();
   const [claimedCode, setClaimedCode] = useState('');
   const [copiedCode, setCopiedCode] = useState('');
+  const [vouchers, setVouchers] = useState([]);
+
+  useEffect(() => {
+    voucherApi
+      .getActive()
+      .then((list) =>
+        setVouchers(
+          (Array.isArray(list) ? list : []).filter((v) => !v.usageLimit || (v.usedCount || 0) < v.usageLimit)
+        )
+      )
+      .catch(() => setVouchers([]));
+  }, []);
 
   const handleCopy = (code) => {
     if (navigator.clipboard) {
@@ -90,8 +68,12 @@ export default function PromoSection({ onApplyPromo }) {
     if (onApplyPromo) onApplyPromo(code);
   };
 
-  // Nhân đôi danh sách để marquee chạy nối đuôi liên tục không giật
-  const trackItems = [...VOUCHERS, ...VOUCHERS];
+  if (vouchers.length === 0) return null;
+
+  // Lặp cho đủ rộng màn hình rồi nhân đôi để marquee chạy nối đuôi liên tục
+  const cards = vouchers.map(toCard);
+  const loop = Array.from({ length: Math.ceil(MIN_CARDS_PER_LOOP / cards.length) }, () => cards).flat();
+  const trackItems = [...loop, ...loop];
 
   return (
     <section id="promotions" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-12">

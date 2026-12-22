@@ -29,6 +29,11 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Map<String, Object>> conflict(ConflictException e) {
+        return body(HttpStatus.CONFLICT, e.getMessage());
+    }
+
     @ExceptionHandler({BadRequestException.class, MissingServletRequestParameterException.class,
             MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
     public ResponseEntity<Map<String, Object>> badRequest(Exception e) {

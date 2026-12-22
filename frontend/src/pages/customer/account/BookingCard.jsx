@@ -54,7 +54,9 @@ export default function BookingCard({ booking, onCancel, cancelling }) {
         {(booking.passengers || []).map((p) => (
           <div key={p.id}>
             {p.fullName} ·{' '}
-            {p.seatNumber ? (
+            {p.passengerType === 'INFANT' ? (
+              <span>Em bé · ngồi cùng {p.guardianName}</span>
+            ) : p.seatNumber ? (
               <>
                 Ghế <strong>{p.seatNumber}</strong>
               </>

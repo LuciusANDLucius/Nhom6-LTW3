@@ -299,7 +299,7 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                                 : 'bg-amber-50 text-amber-700'
                             }`}
                           >
-                            {p.seatNumber ? `Ghế ${p.seatNumber}` : 'Check-in chọn'}
+                            {p.passengerType === 'INFANT' ? `Em bé · cùng ${p.guardianName}` : p.seatNumber ? `Ghế ${p.seatNumber}` : 'Check-in chọn'}
                           </span>
                         </div>
                       ))}
@@ -502,10 +502,10 @@ export default function BookingsPage({ bookings, onRefresh, notify }) {
                     >
                       <div>
                         <strong>{p.fullName}</strong>
-                        {p.idNumber && <span className="ml-2 text-slate-500">CCCD/PP: {p.idNumber}</span>}
+                        {p.idNumber && !/^(CHD|INF)-\d+$/.test(p.idNumber) && <span className="ml-2 text-slate-500">CCCD/PP: {p.idNumber}</span>}
                       </div>
                       <span className="rounded-md bg-white px-2.5 py-0.5 font-bold text-vj-red ring-1 ring-slate-200">
-                        {p.seatNumber ? `Ghế ${p.seatNumber}` : 'Chọn khi Check-in'}
+                        {p.passengerType === 'INFANT' ? `Em bé · cùng ${p.guardianName}` : p.seatNumber ? `Ghế ${p.seatNumber}` : 'Chọn khi Check-in'}
                       </span>
                     </div>
                   ))}

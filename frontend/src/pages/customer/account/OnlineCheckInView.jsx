@@ -25,7 +25,7 @@ export default function OnlineCheckInView({
 
   const loadSeatMapIfNeeded = (res) => {
     const needsSeat = (res?.passengers || []).some(
-      (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN' && !p.seatNumber
+      (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN' && !p.seatNumber && p.passengerType !== 'INFANT'
     );
     if (needsSeat && res?.passengers?.[0]) {
       const fNum = res.flight?.flightNumber || res.passengers[0].flightNumber;
@@ -89,7 +89,7 @@ export default function OnlineCheckInView({
     (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN'
   );
   const unassignedPending = passengers.find(
-    (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN' && !p.seatNumber
+    (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN' && !p.seatNumber && p.passengerType !== 'INFANT'
   );
   const allowedCabin = unassignedPending
     ? unassignedPending.fareClass?.toLowerCase() === 'business'
@@ -249,7 +249,9 @@ export default function OnlineCheckInView({
                       <div>
                         <div className="font-bold text-slate-900">{p.passengerName}</div>
                         <div className="text-slate-500">
-                          {p.seatNumber ? (
+                          {p.passengerType === 'INFANT' ? (
+                            <span className="font-semibold text-slate-700">Em bé · ngồi cùng {p.guardianName}</span>
+                          ) : p.seatNumber ? (
                             <>
                               Ghế <strong className="text-slate-800">{p.seatNumber}</strong>
                             </>
@@ -258,7 +260,7 @@ export default function OnlineCheckInView({
                               {chosenSeat ? `Sẽ chọn ghế ${chosenSeat}` : 'Chưa chọn ghế (chọn bên dưới hoặc tự gán)'}
                             </span>
                           )}{' '}
-                          · Hạng <span className="uppercase">{p.fareClass || 'ECO'}</span> · CCCD: {p.idNumber}
+                          · Hạng <span className="uppercase">{p.fareClass || 'ECO'}</span> {p.idNumber && <> · CCCD: {p.idNumber}</>}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">

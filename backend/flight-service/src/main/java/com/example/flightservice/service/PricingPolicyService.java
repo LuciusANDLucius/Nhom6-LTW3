@@ -73,11 +73,11 @@ public class PricingPolicyService {
         current.setUpdatedAt(LocalDateTime.now());
         PricingPolicy saved = policyRepository.save(current);
 
-        // Áp dụng lại giá bán sàn cho các chuyến chưa được admin sàn chốt giá tay riêng
+        // Áp dụng lại giá bán sàn (chuyến chốt giá tay giữ nguyên, trừ khi giá chốt không còn cao hơn giá gốc)
         List<Flight> all = flightRepository.findAll();
         for (Flight f : all) {
-            if (f.getPlatformPrice() == null && f.getAirlineBaseFare() != null) {
-                f.setPrice(saved.computePlatformFare(f.getAirlineBaseFare()));
+            if (f.getAirlineBaseFare() != null) {
+                f.setPrice(saved.sellingFare(f.getPlatformPrice(), f.getAirlineBaseFare()));
             }
         }
         flightRepository.saveAll(all);

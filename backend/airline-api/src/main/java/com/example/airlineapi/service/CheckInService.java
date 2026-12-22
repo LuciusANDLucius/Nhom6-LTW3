@@ -10,7 +10,9 @@ import com.example.airlineapi.exception.NotFoundException;
 import com.example.airlineapi.model.AirlineUser;
 import com.example.airlineapi.model.CheckInRecord;
 import com.example.airlineapi.model.FlightRecord;
+import com.example.airlineapi.model.TicketSyncMarker;
 import com.example.airlineapi.repository.CheckInRepository;
+import com.example.airlineapi.repository.TicketSyncMarkerRepository;
 import com.example.airlineapi.repository.FlightRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,10 +25,12 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Nghiệp vụ làm thủ tục Check-in & DCS thuộc hệ thống HÃNG BAY (không thuộc sàn bán vé):
@@ -43,15 +47,22 @@ public class CheckInService {
     private static final long ONLINE_OPEN_HOURS_BEFORE = 24;
     private static final long ONLINE_CLOSE_MINUTES_BEFORE = 45;
     private static final long COUNTER_CLOSE_MINUTES_BEFORE = 20;
+    private static final long COUNTER_OPEN_HOURS_BEFORE = 3;
+    private static final long BOARDING_OPEN_MINUTES_BEFORE = 60;
+    private static final int MAX_BAGS_PER_PASSENGER = 5;
+    private static final double MAX_KG_PER_BAG = 32.0;
     private static final long EXCESS_BAGGAGE_RATE_VND_PER_KG = 50_000L;
 
     private final CheckInRepository repository;
+    private final TicketSyncMarkerRepository syncMarkers;
     private final FlightRepository flightRepository;
     private final AirlineSeatService seatService;
     private final AuditLogService audit;
 
     public CheckInService(CheckInRepository repository, FlightRepository flightRepository,
-                          AirlineSeatService seatService, AuditLogService audit) {
+                          AirlineSeatService seatService, AuditLogService audit,
+                          TicketSyncMarkerRepository syncMarkers) {
+        this.syncMarkers = syncMarkers;
         this.repository = repository;
         this.flightRepository = flightRepository;
         this.seatService = seatService;
@@ -70,6 +81,16 @@ public class CheckInService {
         }
         String code = bookingCode.toUpperCase();
         LocalDateTime now = LocalDateTime.now();
+
+        if (event.get("sequence") instanceof Number sequence) {
+            TicketSyncMarker marker = syncMarkers.findById(code).orElseGet(() -> new TicketSyncMarker(code));
+            if (sequence.longValue() <= marker.getLastSequence()) {
+                log.info("Bỏ qua tin đồng bộ cũ của vé {} [{}]", code, action);
+                return;
+            }
+            marker.setLastSequence(sequence.longValue());
+            syncMarkers.save(marker);
+        }
 
         if ("TICKET_CANCELLED".equalsIgnoreCase(action)) {
             List<CheckInRecord> existing = repository.findByBookingCodeOrderByIdAsc(code);
@@ -95,8 +116,8 @@ public class CheckInService {
         }
 
         LocalDateTime depTime = LocalDateTime.parse(depTimeStr);
-        LocalDate flightDate = depTime.toLocalDate();
         String flightId = str(event.get("flightId"));
+        LocalDate flightDate = flightDateOf(flightId, depTime);
         if (flightId == null) {
             flightId = flightNumber.toUpperCase() + "-" + flightDate;
         }
@@ -115,6 +136,10 @@ public class CheckInService {
 
             CheckInRecord rec = repository.findByBookingCodeAndIdNumber(code, idNumber)
                     .orElseGet(CheckInRecord::new);
+            // Sự kiện có thể được gửi lại: vé đã hủy thì tin xuất vé cũ không được làm nó sống lại
+            if ("TICKET_ISSUED".equalsIgnoreCase(action) && "CANCELLED".equals(rec.getTicketStatus())) continue;
+            boolean movedFlight = rec.getFlightId() != null && !rec.getFlightId().equals(flightId);
+            boolean checkedIn = "CHECKED_IN".equals(rec.getCheckinStatus()) || "BOARDED".equals(rec.getCheckinStatus());
             if (rec.getCreatedAt() == null) {
                 rec.setCreatedAt(now);
             }
@@ -127,13 +152,20 @@ public class CheckInService {
             rec.setDepartureAirport(depCode.toUpperCase());
             rec.setArrivalAirport(arrCode.toUpperCase());
             rec.setDepartureTime(depTime);
-            rec.setSeatNumber(seatNumber != null ? seatNumber.toUpperCase() : null);
+            // Khách đã check-in thì ghế do hãng quyết định, trừ khi đổi sang chuyến khác
+            if (movedFlight || !checkedIn) {
+                rec.setSeatNumber(seatNumber != null ? seatNumber.toUpperCase() : null);
+            }
             rec.setFareClass(fareClass);
-            rec.setBaggageAllowanceKg(allowance);
+            rec.setPassengerType(str(p.get("passengerType")));
+            rec.setGuardianName(str(p.get("guardianName")));
+            rec.setPurchasedBaggageKg(p.get("baggageKg") instanceof Number kg ? kg.intValue() : 0);
+            // Gói mua thêm tính theo tổng kg, nên lấy mức cao hơn giữa gói mua và mức kèm hạng vé
+            rec.setBaggageAllowanceKg(rec.occupiesSeat() ? Math.max(allowance, rec.getPurchasedBaggageKg()) : 0);
             rec.setTicketStatus("ACTIVE");
             rec.setGate(gate);
 
-            if (isExchange || rec.getCheckinStatus() == null) {
+            if ((isExchange && movedFlight) || rec.getCheckinStatus() == null) {
                 rec.setCheckinStatus("NOT_CHECKED_IN");
                 rec.setBoardingPassCode(null);
                 rec.setSequenceNumber(null);
@@ -153,6 +185,14 @@ public class CheckInService {
         }
         log.info("Đã đồng bộ vé {} [{}] chuyến {} ngày {} sang hệ thống check-in hãng",
                 code, action, flightNumber, flightDate);
+    }
+
+    // Mã chuyến có dạng VV101-2026-12-24: ngày trong mã là ngày khai thác gốc, không đổi khi hoãn qua nửa đêm
+    private LocalDate flightDateOf(String flightId, LocalDateTime departure) {
+        if (flightId != null && flightId.matches(".*-\\d{4}-\\d{2}-\\d{2}")) {
+            return LocalDate.parse(flightId.substring(flightId.length() - 10));
+        }
+        return departure.toLocalDate();
     }
 
     /** Hành khách tra cứu vé trên trang Check-in của hãng bằng mã đặt chỗ và họ/tên. */
@@ -186,16 +226,23 @@ public class CheckInService {
         }
 
         List<CheckInRecord> targets = selectTargets(records, req.getCheckinRecordId(), req.getIdNumber());
-        int baggage = req.getCheckedBaggageCount() == null ? 0 : Math.max(0, req.getCheckedBaggageCount());
+        int baggage = req.getCheckedBaggageCount() == null ? 0 : req.getCheckedBaggageCount();
 
         List<CheckInTicketDTO> result = new ArrayList<>();
+        String requestedSeat = req.getSeatNumber();
         for (CheckInRecord rec : targets) {
             if ("CHECKED_IN".equals(rec.getCheckinStatus()) || "BOARDED".equals(rec.getCheckinStatus())) {
                 result.add(CheckInTicketDTO.forPassenger(rec));
                 continue;
             }
-            performCheckIn(rec, liveFlight, baggage, req.getCheckedBaggageWeightKg(),
-                    req.getSpecialServiceCode(), req.getSeatNumber(), "ONLINE", "PASSENGER");
+            // Một ghế khách chọn chỉ gán cho một người; người còn lại trong nhóm được gán ghế tự động
+            String seatForRec = null;
+            if (rec.occupiesSeat() && (rec.getSeatNumber() == null || rec.getSeatNumber().isBlank())) {
+                seatForRec = requestedSeat;
+                requestedSeat = null;
+            }
+            performCheckIn(rec, liveFlight, rec.occupiesSeat() ? baggage : 0, req.getCheckedBaggageWeightKg(),
+                    req.getSpecialServiceCode(), seatForRec, "ONLINE", "PASSENGER");
             result.add(CheckInTicketDTO.forPassenger(rec));
         }
         return result;
@@ -264,12 +311,12 @@ public class CheckInService {
         }
 
         List<CheckInRecord> targets = selectTargets(records, req.getCheckinRecordId(), req.getIdNumber());
-        int baggage = req.getCheckedBaggageCount() == null ? 0 : Math.max(0, req.getCheckedBaggageCount());
+        int baggage = req.getCheckedBaggageCount() == null ? 0 : req.getCheckedBaggageCount();
 
         List<CheckInTicketDTO> result = new ArrayList<>();
         for (CheckInRecord rec : targets) {
             if ("NOT_CHECKED_IN".equals(rec.getCheckinStatus())) {
-                performCheckIn(rec, liveFlight, baggage, req.getCheckedBaggageWeightKg(),
+                performCheckIn(rec, liveFlight, rec.occupiesSeat() ? baggage : 0, req.getCheckedBaggageWeightKg(),
                         req.getSpecialServiceCode(), req.getSeatNumber(), "COUNTER", actor);
                 audit.record(actor, "COUNTER_CHECKIN", rec.getBookingCode() + "/" + rec.getSeatNumber(),
                         "Check-in quầy: " + rec.getPassengerName() + " (" + rec.getFlightNumber()
@@ -296,6 +343,9 @@ public class CheckInService {
         }
         if ("BOARDED".equals(rec.getCheckinStatus())) {
             throw new BadRequestException("Hành khách đã lên máy bay, không thể đổi ghế tại quầy");
+        }
+        if (!rec.occupiesSeat()) {
+            throw new BadRequestException("Em bé ngồi cùng người lớn, không có ghế riêng");
         }
         FlightRecord live = findLiveFlight(rec);
         if (live != null && live.isFlightClosed()) {
@@ -328,6 +378,17 @@ public class CheckInService {
         if (!"CHECKED_IN".equals(rec.getCheckinStatus())) {
             throw new BadRequestException("Hành khách chưa làm thủ tục check-in");
         }
+        FlightRecord live = findLiveFlight(rec);
+        if (live != null && live.isFlightClosed()) {
+            throw new BadRequestException("Chuyến bay đã chốt sổ, không thể cho khách lên máy bay");
+        }
+        LocalDateTime boardingOpensAt = (live != null ? live.getDepartureTime() : rec.getDepartureTime())
+                .minusMinutes(BOARDING_OPEN_MINUTES_BEFORE);
+        if (LocalDateTime.now().isBefore(boardingOpensAt)) {
+            throw new BadRequestException("Chỉ được cho khách lên máy bay từ " + formatTime(boardingOpensAt)
+                    + " (" + BOARDING_OPEN_MINUTES_BEFORE + " phút trước giờ bay)");
+        }
+        requireGuardianCheckedIn(rec);
         LocalDateTime now = LocalDateTime.now();
         rec.setCheckinStatus("BOARDED");
         rec.setBoardedAt(now);
@@ -359,7 +420,7 @@ public class CheckInService {
         if (rec.getCheckedBaggageCount() <= 0) {
             throw new BadRequestException("Hành khách " + rec.getPassengerName() + " không có hành lý ký gửi cần bốc dỡ");
         }
-        if ("BOARDED".equals(rec.getCheckinStatus())) {
+        if ("BOARDED".equals(rec.getCheckinStatus()) && "ACTIVE".equalsIgnoreCase(rec.getTicketStatus())) {
             throw new BadRequestException("Hành khách đã lên máy bay, không cần bốc dỡ hành lý");
         }
         if (rec.isBaggageOffloaded()) {
@@ -387,7 +448,7 @@ public class CheckInService {
         assertStationAccess(flight.getDepartureAirport(), role, stationCode);
 
         List<CheckInRecord> active = loadActivePassengers(normNum, targetDate);
-        List<CheckInTicketDTO> unloaded = findUnloadedNoShowBags(active);
+        List<CheckInTicketDTO> unloaded = findUnloadedNoShowBags(normNum, targetDate);
         return buildCloseResponse(flight, active, unloaded, false,
                 flight.isFlightClosed() ? "Chuyến bay đã hoàn tất chốt sổ (Final Manifest)." : "Chuyến bay đang mở thủ tục.");
     }
@@ -412,9 +473,14 @@ public class CheckInService {
         if ("CANCELLED".equalsIgnoreCase(flight.getStatus())) {
             throw new BadRequestException("Chuyến bay đã bị hủy, không thể chốt chuyến");
         }
+        LocalDateTime closeOpensAt = flight.getDepartureTime().minusMinutes(COUNTER_CLOSE_MINUTES_BEFORE);
+        if (!flight.isFlightClosed() && LocalDateTime.now().isBefore(closeOpensAt)) {
+            throw new BadRequestException("Chỉ được chốt chuyến sau khi quầy check-in đóng ("
+                    + COUNTER_CLOSE_MINUTES_BEFORE + " phút trước giờ bay, từ " + closeOpensAt.format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")) + ")");
+        }
 
         List<CheckInRecord> active = loadActivePassengers(normNum, targetDate);
-        List<CheckInTicketDTO> unloaded = findUnloadedNoShowBags(active);
+        List<CheckInTicketDTO> unloaded = findUnloadedNoShowBags(normNum, targetDate);
 
         if (!unloaded.isEmpty()) {
             return buildCloseResponse(flight, active, unloaded, true,
@@ -456,6 +522,17 @@ public class CheckInService {
         if (live != null && live.isFlightClosed()) {
             throw new BadRequestException("Chuyến bay đã chốt sổ, không thể hủy check-in");
         }
+        boolean carriesCheckedInInfant = repository.findByBookingCodeOrderByIdAsc(rec.getBookingCode()).stream()
+                .anyMatch(r -> !r.occupiesSeat() && rec.getPassengerName().equals(r.getGuardianName())
+                        && !"NOT_CHECKED_IN".equals(r.getCheckinStatus()));
+        if (rec.occupiesSeat() && carriesCheckedInInfant) {
+            throw new BadRequestException("Hãy hủy check-in của em bé đi cùng trước");
+        }
+        // Hủy check-in xóa số kiện và tag: nếu hành lý đã gửi mà chưa bốc dỡ thì túi còn trong hầm sẽ mất dấu
+        if (rec.getCheckedBaggageCount() > 0 && !rec.isBaggageOffloaded()) {
+            throw new BadRequestException("Hành khách đã gửi " + rec.getCheckedBaggageCount()
+                    + " kiện hành lý (tag " + rec.getBagTagCode() + "). Cần xác nhận bốc dỡ trước khi hủy check-in");
+        }
         rec.setCheckinStatus("NOT_CHECKED_IN");
         rec.setBoardingPassCode(null);
         rec.setSequenceNumber(null);
@@ -476,10 +553,27 @@ public class CheckInService {
         return CheckInTicketDTO.of(rec);
     }
 
+    // Em bé chỉ được làm thủ tục / lên máy bay khi người lớn đi kèm đã check-in
+    private void requireGuardianCheckedIn(CheckInRecord rec) {
+        if (rec.occupiesSeat()) return;
+        boolean ready = repository.findByBookingCodeOrderByIdAsc(rec.getBookingCode()).stream()
+                .anyMatch(r -> r.occupiesSeat() && r.getPassengerName().equals(rec.getGuardianName())
+                        && !"NOT_CHECKED_IN".equals(r.getCheckinStatus()));
+        if (!ready) {
+            throw new BadRequestException("Em bé phải làm thủ tục cùng người lớn đi kèm (" + rec.getGuardianName() + ")");
+        }
+    }
+
     private void performCheckIn(CheckInRecord rec, FlightRecord liveFlight, int baggageCount,
                                 Double requestedWeightKg, String rawSsr,
                                 String requestedSeatNumber, String channel, String actor) {
-        if (rec.getSeatNumber() == null || rec.getSeatNumber().isBlank()) {
+        validateBaggage(baggageCount, requestedWeightKg);
+        requireGuardianCheckedIn(rec);
+        if (!rec.occupiesSeat()) {
+            if (baggageCount > 0) {
+                throw new BadRequestException("Em bé không có tiêu chuẩn hành lý ký gửi");
+            }
+        } else if (rec.getSeatNumber() == null || rec.getSeatNumber().isBlank()) {
             String assigned = seatService.assignSeatForCheckIn(
                     rec.getFlightNumber(), rec.getFlightDate(), requestedSeatNumber, rec.getFareClass(), actor);
             rec.setSeatNumber(assigned);
@@ -498,12 +592,11 @@ public class CheckInService {
             gate = "G01";
         }
 
-        long checkedCount = repository.countByFlightNumberAndFlightDateAndCheckinStatusIn(
-                rec.getFlightNumber(), rec.getFlightDate(), List.of("CHECKED_IN", "BOARDED"));
-        int seq = (int) checkedCount + 1;
+        int seq = nextSequence(rec, liveFlight);
         String bpCode = String.format("BP-%s-%s-%03d", rec.getFlightNumber(), rec.getBookingCode(), seq);
 
-        int allowanceKg = allowanceByFare(rec.getFareClass());
+        int allowanceKg = rec.occupiesSeat()
+                ? Math.max(allowanceByFare(rec.getFareClass()), rec.getPurchasedBaggageKg()) : 0;
         double weightKg = 0.0;
         if (baggageCount > 0) {
             weightKg = (requestedWeightKg != null && requestedWeightKg > 0)
@@ -536,6 +629,40 @@ public class CheckInService {
         repository.save(rec);
     }
 
+    // Giới hạn mỗi hành khách: tối đa 5 kiện, mỗi kiện không quá 32 kg
+    private void validateBaggage(int count, Double weightKg) {
+        if (count < 0) {
+            throw new BadRequestException("Số kiện hành lý không được âm");
+        }
+        if (count > MAX_BAGS_PER_PASSENGER) {
+            throw new BadRequestException("Mỗi hành khách được ký gửi tối đa " + MAX_BAGS_PER_PASSENGER + " kiện");
+        }
+        if (weightKg != null && (weightKg < 0 || weightKg > count * MAX_KG_PER_BAG)) {
+            throw new BadRequestException("Trọng lượng hành lý không hợp lệ: " + count + " kiện được tối đa "
+                    + (int) (count * MAX_KG_PER_BAG) + " kg (mỗi kiện " + (int) MAX_KG_PER_BAG + " kg)");
+        }
+    }
+
+    private static String formatTime(LocalDateTime time) {
+        return time.format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
+    }
+
+    // Số thứ tự check-in chỉ tăng, không dùng lại kể cả khi hủy check-in (số này đi vào mã thẻ và tag hành lý).
+    // Bộ đếm nằm trên dòng chuyến bay: câu UPDATE giữ khóa dòng tới hết transaction nên hai quầy không lấy trùng số.
+    private int nextSequence(CheckInRecord rec, FlightRecord liveFlight) {
+        int usedMax = repository.findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(
+                        rec.getFlightNumber(), rec.getFlightDate()).stream()
+                .map(CheckInRecord::getSequenceNumber)
+                .filter(Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .max().orElse(0);
+        if (liveFlight == null) {
+            return usedMax + 1;
+        }
+        flightRepository.advanceCheckinSequence(liveFlight.getFlightId(), usedMax);
+        return flightRepository.currentCheckinSequence(liveFlight.getFlightId());
+    }
+
     private List<CheckInRecord> loadActivePassengers(String flightNumber, LocalDate date) {
         return repository.findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(flightNumber, date)
                 .stream()
@@ -543,11 +670,13 @@ public class CheckInService {
                 .toList();
     }
 
-    private List<CheckInTicketDTO> findUnloadedNoShowBags(List<CheckInRecord> active) {
-        return active.stream()
-                .filter(r -> "CHECKED_IN".equals(r.getCheckinStatus())
-                        && r.getCheckedBaggageCount() > 0
-                        && !r.isBaggageOffloaded())
+    // Hành lý phải bốc dỡ: khách đã check-in mà chưa lên tàu, VÀ mọi vé đã hủy còn hành lý trong hầm
+    private List<CheckInTicketDTO> findUnloadedNoShowBags(String flightNumber, LocalDate date) {
+        return repository.findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(flightNumber, date)
+                .stream()
+                .filter(r -> r.getCheckedBaggageCount() > 0 && !r.isBaggageOffloaded()
+                        && (!"ACTIVE".equalsIgnoreCase(r.getTicketStatus())
+                        || "CHECKED_IN".equals(r.getCheckinStatus())))
                 .map(CheckInTicketDTO::of)
                 .toList();
     }
@@ -742,6 +871,10 @@ public class CheckInService {
             }
             return new Eligibility(true, "Đủ điều kiện làm thủ tục Online Check-in của hãng");
         } else {
+            if (minutesLeft > COUNTER_OPEN_HOURS_BEFORE * 60) {
+                return new Eligibility(false, "Quầy thủ tục chỉ mở trước giờ khởi hành " + COUNTER_OPEN_HOURS_BEFORE
+                        + " giờ (mở lúc " + formatTime(dep.minusHours(COUNTER_OPEN_HOURS_BEFORE)) + ")");
+            }
             if (minutesLeft < COUNTER_CLOSE_MINUTES_BEFORE) {
                 return new Eligibility(false, "Quầy thủ tục đã đóng (dưới 20 phút trước giờ khởi hành)");
             }

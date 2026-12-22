@@ -239,12 +239,8 @@ public class FlightSyncService {
         flight.setArrivalTime(f.arrivalTime());
         BigDecimal airlineFare = BigDecimal.valueOf(f.baseFare());
         flight.setAirlineBaseFare(airlineFare);
-        // Sàn quyết định giá bán: nếu admin sàn đã ấn định platformPrice riêng thì giữ nguyên, ngược lại tính theo % của sàn
-        if (flight.getPlatformPrice() != null) {
-            flight.setPrice(flight.getPlatformPrice());
-        } else {
-            flight.setPrice(pricingPolicyService.getCurrent().computePlatformFare(airlineFare));
-        }
+        // Sàn quyết định giá bán (xem PricingPolicy.sellingFare)
+        flight.setPrice(pricingPolicyService.getCurrent().sellingFare(flight.getPlatformPrice(), airlineFare));
         flight.setStatus(status);
         flight.setStatusReason(f.statusReason());
         flight.setSource(source);

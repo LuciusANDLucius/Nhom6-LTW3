@@ -52,6 +52,15 @@ public class PricingPolicy {
         return BigDecimal.valueOf(Math.max(1000L, rounded));
     }
 
+    // Giá bán: giá sàn chốt tay nếu vẫn cao hơn giá gốc hãng, ngược lại tính theo biên độ (không bán dưới giá gốc).
+    // platformPrice vẫn được giữ lại, hãng hạ giá gốc thì giá chốt tay áp dụng trở lại.
+    public BigDecimal sellingFare(BigDecimal platformPrice, BigDecimal airlineBaseFare) {
+        if (platformPrice != null && (airlineBaseFare == null || platformPrice.compareTo(airlineBaseFare) > 0)) {
+            return platformPrice;
+        }
+        return computePlatformFare(airlineBaseFare);
+    }
+
     public long perPassengerTotalFees() {
         long s = platformServiceFee == null ? 0L : platformServiceFee.longValue();
         long a = airportFee == null ? 0L : airportFee.longValue();

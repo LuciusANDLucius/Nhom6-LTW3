@@ -561,7 +561,12 @@ export default function FlightsPage({ flights, airports, onRefresh, onViewSeats,
                     </td>
                     <td className="whitespace-nowrap text-right tabular-nums">
                       <div className="flex items-center justify-end gap-1.5">
-                        {flight.platformPrice != null && (
+                        {flight.platformPrice != null && Number(flight.platformPrice) <= Number(flight.airlineBaseFare || 0) && (
+                          <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                            Giá riêng ≤ giá gốc, đang bán theo công thức
+                          </span>
+                        )}
+                        {flight.platformPrice != null && Number(flight.platformPrice) > Number(flight.airlineBaseFare || 0) && (
                           <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
                             Đặt riêng
                           </span>

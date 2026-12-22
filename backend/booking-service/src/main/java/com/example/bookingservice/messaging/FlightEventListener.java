@@ -6,6 +6,7 @@ import com.example.bookingservice.model.Booking;
 import com.example.bookingservice.model.Passenger;
 import com.example.bookingservice.repository.BookingRepository;
 import com.example.bookingservice.repository.PassengerRepository;
+import com.example.bookingservice.service.BookingLocks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,15 +29,16 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Nhận sự kiện nội bộ flight.cancelled / flight.delayed / flight.rescheduled từ flight-service:
  * - flight.cancelled:
- *   + Đơn CONFIRMED -> CANCELLED_BY_AIRLINE, mở chính sách đổi vé miễn phí sang ngày khác cùng tuyến (trong 30 ngày)
+ *   + Đơn CONFIRMED / EXCHANGED -> CANCELLED_BY_AIRLINE, mở chính sách đổi vé miễn phí sang ngày khác cùng tuyến (trong 30 ngày)
  *     hoặc hoàn tiền 100%, gửi thông báo cho khách và đồng bộ hủy vé sang hệ thống check-in hãng.
  *   + Đơn PENDING_PAYMENT (đang giữ chỗ 10 phút) -> CANCELLED_BY_AIRLINE, nhả khóa giữ ghế và báo khách.
- * - flight.delayed: giữ nguyên CONFIRMED, cập nhật giờ bay mới và gửi thông báo cho khách.
+ * - flight.delayed: giữ nguyên trạng thái, cập nhật giờ bay mới và gửi thông báo cho khách.
  */
 @Component
 public class FlightEventListener {
     private static final Logger log = LoggerFactory.getLogger(FlightEventListener.class);
     private static final int MAX_RETRIES = 3;
+    private static final List<String> ACTIVE_STATUSES = List.of("CONFIRMED", "EXCHANGED");
     public static final String EXCHANGE_POLICY_TEXT =
             "Chuyến bay bị hãng hủy: được miễn phí đổi 1 lần sang chuyến khác cùng tuyến bay vào ngày khác (không phụ thu chênh lệch giá), hoặc nhận hoàn tiền 100%.";
 
@@ -43,6 +47,7 @@ public class FlightEventListener {
     private final FlightClient flightClient;
     private final BookingEventPublisher eventPublisher;
     private final RabbitTemplate rabbitTemplate;
+    private final BookingLocks bookingLocks;
 
     private final Set<String> processedEventIds = ConcurrentHashMap.newKeySet();
 
@@ -50,12 +55,14 @@ public class FlightEventListener {
                                PassengerRepository passengerRepository,
                                FlightClient flightClient,
                                BookingEventPublisher eventPublisher,
-                               RabbitTemplate rabbitTemplate) {
+                               RabbitTemplate rabbitTemplate,
+                               BookingLocks bookingLocks) {
         this.bookingRepository = bookingRepository;
         this.passengerRepository = passengerRepository;
         this.flightClient = flightClient;
         this.eventPublisher = eventPublisher;
         this.rabbitTemplate = rabbitTemplate;
+        this.bookingLocks = bookingLocks;
     }
 
     @RabbitListener(queues = RabbitConfig.FLIGHT_EVENTS_QUEUE)
@@ -83,18 +90,19 @@ public class FlightEventListener {
         String arrTimeStr = str(event.get("arrivalTime"));
         String reason = str(event.get("reason"));
 
-        List<Booking> confirmedBookings = bookingRepository.findByFlightIdAndStatus(flightId, "CONFIRMED");
-        log.info("Nhận sự kiện {} cho chuyến {} (flightId={}), số booking CONFIRMED cần xử lý: {}",
-                routingKey, flightNumber, flightId, confirmedBookings.size());
-
-        for (Booking booking : confirmedBookings) {
-            processWithRetry(booking, routingKey, eventId, flightNumber, depCode, arrCode, depTimeStr, arrTimeStr, reason);
-        }
-
-        if (RabbitConfig.FLIGHT_CANCELLED_KEY.equals(routingKey)) {
-            List<Booking> pendingBookings = bookingRepository.findByFlightIdAndStatus(flightId, "PENDING_PAYMENT");
-            for (Booking pending : pendingBookings) {
-                cancelPendingOnCancelledFlight(pending, flightNumber, depCode, arrCode, reason);
+        // Gom một lượt cả vé còn hiệu lực (CONFIRMED, EXCHANGED) lẫn đơn đang chờ thanh toán, rồi quyết định theo trạng thái
+        // đọc lại TRONG khóa: đơn vừa được thanh toán hay đổi vé sang chuyến này không bị lọt. Hỏi lại đến khi hết đơn mới.
+        Set<Long> handled = new HashSet<>();
+        boolean found = true;
+        while (found) {
+            found = false;
+            List<Booking> affected = new ArrayList<>(bookingRepository.findByFlightIdAndStatus(flightId, "PENDING_PAYMENT"));
+            affected.addAll(bookingRepository.findByFlightIdAndStatusIn(flightId, ACTIVE_STATUSES));
+            log.info("Sự kiện {} cho chuyến {} (flightId={}): {} đơn cần xem", routingKey, flightNumber, flightId, affected.size());
+            for (Booking booking : affected) {
+                if (!handled.add(booking.getId())) continue;
+                found = true;
+                processWithRetry(booking, routingKey, eventId, flightNumber, depCode, arrCode, depTimeStr, arrTimeStr, reason);
             }
         }
     }
@@ -105,13 +113,29 @@ public class FlightEventListener {
         RuntimeException lastError = null;
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             try {
-                if (RabbitConfig.FLIGHT_CANCELLED_KEY.equals(routingKey)) {
-                    handleCancelled(booking, flightNumber, depCode, arrCode, reason);
-                } else if (RabbitConfig.FLIGHT_DELAYED_KEY.equals(routingKey)) {
-                    handleDelayed(booking, flightNumber, depCode, arrCode, depTimeStr, arrTimeStr, reason);
-                } else if (RabbitConfig.FLIGHT_RESCHEDULED_KEY.equals(routingKey)) {
-                    updateBookingTimes(booking, depTimeStr, arrTimeStr);
-                }
+                bookingLocks.lockedTransaction(booking.getId(), () -> {
+                    Booking fresh = bookingRepository.findById(booking.getId()).orElse(null);
+                    if (fresh == null) return null;
+                    boolean cancelled = RabbitConfig.FLIGHT_CANCELLED_KEY.equals(routingKey);
+                    if ("PENDING_PAYMENT".equals(fresh.getStatus())) {
+                        if (cancelled) {
+                            cancelPendingOnCancelledFlight(fresh, flightNumber, depCode, arrCode, reason);
+                        } else if (depTimeStr != null && arrTimeStr != null) {
+                            // Đơn đang chờ thanh toán cũng phải theo giờ mới
+                            bookingRepository.updatePendingTimes(fresh.getId(),
+                                    LocalDateTime.parse(depTimeStr), LocalDateTime.parse(arrTimeStr));
+                        }
+                    } else if (ACTIVE_STATUSES.contains(fresh.getStatus())) {
+                        if (cancelled) {
+                            handleCancelled(fresh, flightNumber, depCode, arrCode, reason);
+                        } else if (RabbitConfig.FLIGHT_DELAYED_KEY.equals(routingKey)) {
+                            handleDelayed(fresh, flightNumber, depCode, arrCode, depTimeStr, arrTimeStr, reason);
+                        } else if (RabbitConfig.FLIGHT_RESCHEDULED_KEY.equals(routingKey)) {
+                            handleRescheduled(fresh, depTimeStr, arrTimeStr);
+                        }
+                    }
+                    return null;
+                });
                 return;
             } catch (RuntimeException e) {
                 lastError = e;
@@ -127,7 +151,7 @@ public class FlightEventListener {
     private void handleCancelled(Booking booking, String flightNumber,
                                  String depCode, String arrCode, String reason) {
         Booking fresh = bookingRepository.findById(booking.getId()).orElse(null);
-        if (fresh == null || "CANCELLED_BY_AIRLINE".equals(fresh.getStatus()) || !"CONFIRMED".equals(fresh.getStatus())) {
+        if (fresh == null || !ACTIVE_STATUSES.contains(fresh.getStatus())) {
             return;
         }
         String finalReason = (reason != null) ? reason : "Hãng hủy chuyến";
@@ -155,34 +179,28 @@ public class FlightEventListener {
         eventPublisher.publish("FLIGHT_CANCELLED", fresh.getUserId(), fresh.getBookingCode(), msg);
     }
 
-    private void cancelPendingOnCancelledFlight(Booking pending, String flightNumber,
+    private void cancelPendingOnCancelledFlight(Booking fresh, String flightNumber,
                                                 String depCode, String arrCode, String reason) {
-        try {
-            Booking fresh = bookingRepository.findById(pending.getId()).orElse(null);
-            if (fresh == null || !"PENDING_PAYMENT".equals(fresh.getStatus())) return;
-            fresh.setStatus("CANCELLED_BY_AIRLINE");
-            // Khách chưa thanh toán nên không có khoản nào phải hoàn (giống hủy đơn PENDING_PAYMENT ở BookingService)
-            fresh.setRefundAmount(BigDecimal.ZERO);
-            fresh.setCancelReason(reason != null ? reason : "Hãng hủy chuyến khi đang chờ thanh toán");
-            fresh.setExchangeEligible(false);
-            bookingRepository.save(fresh);
+        fresh.setStatus("CANCELLED_BY_AIRLINE");
+        // Khách chưa thanh toán nên không có khoản nào phải hoàn (giống hủy đơn PENDING_PAYMENT ở BookingService)
+        fresh.setRefundAmount(BigDecimal.ZERO);
+        fresh.setCancelReason(reason != null ? reason : "Hãng hủy chuyến khi đang chờ thanh toán");
+        fresh.setExchangeEligible(false);
+        bookingRepository.save(fresh);
 
-            List<Passenger> passengers = passengerRepository.findByBookingId(fresh.getId());
-            for (Passenger p : passengers) {
-                try {
-                    flightClient.releaseSeat(p.getSeatId(), fresh.getUserId());
-                } catch (RuntimeException ignored) {
-                }
+        List<Passenger> passengers = passengerRepository.findByBookingId(fresh.getId());
+        for (Passenger p : passengers) {
+            try {
+                flightClient.releaseSeat(p.getSeatId(), fresh.getUserId());
+            } catch (RuntimeException ignored) {
             }
-            String route = (depCode != null && arrCode != null)
-                    ? depCode + " → " + arrCode
-                    : fresh.getDepartureCode() + " → " + fresh.getArrivalCode();
-            eventPublisher.publish("FLIGHT_CANCELLED", fresh.getUserId(), fresh.getBookingCode(),
-                    "Chuyến " + (flightNumber != null ? flightNumber : fresh.getFlightNumber()) + " (" + route
-                            + ") đã bị hãng hủy. Đơn giữ chỗ " + fresh.getBookingCode() + " đã được hủy tự động.");
-        } catch (RuntimeException e) {
-            log.warn("Lỗi hủy đơn giữ chỗ {} khi chuyến bị hủy: {}", pending.getBookingCode(), e.getMessage());
         }
+        String route = (depCode != null && arrCode != null)
+                ? depCode + " → " + arrCode
+                : fresh.getDepartureCode() + " → " + fresh.getArrivalCode();
+        eventPublisher.publish("FLIGHT_CANCELLED", fresh.getUserId(), fresh.getBookingCode(),
+                "Chuyến " + (flightNumber != null ? flightNumber : fresh.getFlightNumber()) + " (" + route
+                        + ") đã bị hãng hủy. Đơn giữ chỗ " + fresh.getBookingCode() + " đã được hủy tự động.");
     }
 
     private void handleDelayed(Booking booking, String flightNumber,
@@ -200,10 +218,20 @@ public class FlightEventListener {
         eventPublisher.publish("FLIGHT_DELAYED", booking.getUserId(), booking.getBookingCode(), msg);
     }
 
+    private void handleRescheduled(Booking booking, String depTimeStr, String arrTimeStr) {
+        LocalDateTime oldDeparture = booking.getDepartureTime();
+        updateBookingTimes(booking, depTimeStr, arrTimeStr);
+        if (depTimeStr == null || LocalDateTime.parse(depTimeStr).equals(oldDeparture)) return;
+        eventPublisher.publish("FLIGHT_RESCHEDULED", booking.getUserId(), booking.getBookingCode(),
+                "Chuyến " + booking.getFlightNumber() + " (" + booking.getDepartureCode() + " → "
+                        + booking.getArrivalCode() + ") đổi giờ bay: từ " + formatTime(oldDeparture) + " sang "
+                        + formatTime(depTimeStr) + ". Vé " + booking.getBookingCode() + " vẫn còn hiệu lực.");
+    }
+
     private void updateBookingTimes(Booking booking, String depTimeStr, String arrTimeStr) {
         if (depTimeStr == null && arrTimeStr == null) return;
         Booking fresh = bookingRepository.findById(booking.getId()).orElse(null);
-        if (fresh == null || !"CONFIRMED".equals(fresh.getStatus())) return;
+        if (fresh == null || !ACTIVE_STATUSES.contains(fresh.getStatus())) return;
         if (depTimeStr != null) {
             fresh.setDepartureTime(LocalDateTime.parse(depTimeStr));
         }

@@ -114,7 +114,27 @@ public class CheckInRecord {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    @Column(name = "passenger_type", length = 10)
+    private String passengerType;    // ADULT | CHILD | INFANT, null = hồ sơ cũ (người lớn)
+
+    @Column(name = "guardian_name", length = 100)
+    private String guardianName;     // chỉ em bé: người lớn đi kèm
+
+    @Column(name = "purchased_baggage_kg")
+    private Integer purchasedBaggageKg;   // gói hành lý khách mua khi đặt vé
+
     public CheckInRecord() {}
+
+    public int getPurchasedBaggageKg() { return purchasedBaggageKg == null ? 0 : purchasedBaggageKg; }
+    public void setPurchasedBaggageKg(Integer purchasedBaggageKg) { this.purchasedBaggageKg = purchasedBaggageKg; }
+
+    public String getPassengerType() { return passengerType == null ? "ADULT" : passengerType; }
+    public void setPassengerType(String passengerType) { this.passengerType = passengerType; }
+    public String getGuardianName() { return guardianName; }
+    public void setGuardianName(String guardianName) { this.guardianName = guardianName; }
+
+    // Em bé ngồi trong lòng người lớn: không chiếm ghế
+    public boolean occupiesSeat() { return !"INFANT".equals(passengerType); }
 
     public Long getId() { return id; }
 

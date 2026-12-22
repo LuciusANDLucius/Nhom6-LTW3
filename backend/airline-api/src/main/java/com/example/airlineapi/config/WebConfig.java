@@ -25,6 +25,7 @@ import java.security.MessageDigest;
  * - /v1/admin/** chấp nhận MỘT trong hai:
  *     1. JWT của nhân viên hãng (Authorization: Bearer ...) với kiểm tra trạng thái LOCKED & phân quyền vai trò + phạm vi sân bay (stationCode).
  *     2. Khóa nội bộ X-Internal-Key -> gán quyền AIRLINE_ADMIN (stationCode=ALL).
+ * - /v1/partner/** (sàn bán vé chốt / nhả ghế): chỉ chấp nhận khóa đối tác X-Partner-Key, không cấp quyền admin.
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -41,6 +42,9 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Value("${airline-api.internal-key:}")
     private String internalKey;
+
+    @Value("${airline-api.partner-key:}")
+    private String partnerKey;
 
     public WebConfig(ChaosService chaosService, JwtService jwtService, AirlineUserRepository userRepository) {
         this.chaosService = chaosService;
@@ -91,6 +95,17 @@ public class WebConfig implements WebMvcConfigurer {
                 return true;
             }
         }).addPathPatterns("/v1/admin/**");
+
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+                    return true;
+                }
+                checkPartnerKey(request.getHeader("X-Partner-Key"));
+                return true;
+            }
+        }).addPathPatterns("/v1/partner/**");
     }
 
     private String checkJwt(HttpServletRequest request, String token) {
@@ -190,6 +205,14 @@ public class WebConfig implements WebMvcConfigurer {
         }
 
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Vai trò " + role + " không có quyền truy cập chức năng này");
+    }
+
+    private void checkPartnerKey(String given) {
+        boolean ok = partnerKey != null && !partnerKey.isBlank() && given != null && MessageDigest.isEqual(
+                given.getBytes(StandardCharsets.UTF_8), partnerKey.getBytes(StandardCharsets.UTF_8));
+        if (!ok) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Thiếu hoặc sai khóa đối tác X-Partner-Key");
+        }
     }
 
     private void checkInternalKey(String given) {

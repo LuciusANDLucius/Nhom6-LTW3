@@ -77,16 +77,16 @@ export default function StepPayment({
               <span className="text-slate-500">Mã đặt chỗ (PNR):</span>
               <strong className="text-vj-red text-lg">{confirmedBooking.pnr}</strong>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Hành khách:</span>
-              <strong>{confirmedBooking.passengerName}</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Ghế:</span>
-              <strong>
-                {confirmedBooking.seatNumber || 'Chưa chọn (chọn khi Check-in)'}
-              </strong>
-            </div>
+            {(confirmedBooking.passengers || []).map((p) => (
+              <div key={p.id} className="flex justify-between gap-3">
+                <span className="text-slate-500">{p.fullName}:</span>
+                <strong className="text-right">
+                  {p.passengerType === 'INFANT'
+                    ? `Đi cùng ${p.guardianName}`
+                    : p.seatNumber || 'Chọn ghế khi Check-in'}
+                </strong>
+              </div>
+            ))}
             <div className="flex justify-between">
               <span className="text-slate-500">Chuyến bay:</span>
               <strong>

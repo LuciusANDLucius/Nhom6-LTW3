@@ -38,6 +38,10 @@ public class AirlineSeatRecord {
     @Column(nullable = false, length = 20)
     private String status; // AVAILABLE | HELD | BOOKED | BLOCKED
 
+    // Mã đặt chỗ đang sở hữu ghế (khi BOOKED qua API đối tác /v1/partner); null nếu ghế trống / khóa
+    @Column(name = "booking_code", length = 20)
+    private String bookingCode;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
@@ -75,6 +79,9 @@ public class AirlineSeatRecord {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public String getBookingCode() { return bookingCode; }
+    public void setBookingCode(String bookingCode) { this.bookingCode = bookingCode; }
 
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }

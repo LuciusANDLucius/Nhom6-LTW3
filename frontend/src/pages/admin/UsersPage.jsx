@@ -432,10 +432,10 @@ export default function UsersPage({ users, bookings = [], currentAdminId, onRefr
                                   <div key={p.id} className="flex items-center justify-between gap-2">
                                     <span>
                                       <strong>{p.fullName}</strong>
-                                      {p.idNumber && <span className="ml-1.5 text-slate-400">({p.idNumber})</span>}
+                                      {p.idNumber && !/^(CHD|INF)-\d+$/.test(p.idNumber) && <span className="ml-1.5 text-slate-400">({p.idNumber})</span>}
                                     </span>
                                     <span className="rounded bg-white px-2 py-0.5 font-bold text-slate-800 ring-1 ring-slate-200">
-                                      {p.seatNumber ? `Ghế ${p.seatNumber}` : 'Chọn khi Check-in'}
+                                      {p.passengerType === 'INFANT' ? `Em bé · cùng ${p.guardianName}` : p.seatNumber ? `Ghế ${p.seatNumber}` : 'Chọn khi Check-in'}
                                     </span>
                                   </div>
                                 ))}

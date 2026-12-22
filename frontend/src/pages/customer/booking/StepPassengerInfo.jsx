@@ -1,26 +1,24 @@
 import React from 'react';
 import { COUNTRIES } from '../../../data/bookingConstants';
 import { FlagIcon } from '../../../i18n/LanguageContext';
+import { fullName } from './passengers';
 
 export default function StepPassengerInfo({
-  searchedPassengers,
+  passengers,
   user,
   onRequireLogin,
-  passengerFormOpen,
-  onToggleFormOpen,
-  passenger,
-  formErrors,
-  onUpdateField,
+  errors,
+  onUpdatePassenger,
+  contact,
+  onUpdateContact,
+  agreeError,
 }) {
+  const [closed, setClosed] = React.useState({});
+  const adults = passengers.filter((p) => p.type === 'ADULT');
+
   return (
     <div className="space-y-4 animate-notice-in">
       <h2 className="text-sm sm:text-base font-extrabold text-slate-800">Thông tin hành khách</h2>
-      {searchedPassengers > 1 && (
-        <div className="rounded-md bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-800">
-          Mỗi lần đặt hiện hỗ trợ 1 hành khách. Bạn có thể đặt thêm vé cho người đi cùng ở lần sau.
-        </div>
-      )}
-
       {/* Vi Vu Club Member Perk Card */}
       <div className="bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-200/80 flex items-center gap-4">
         <div className="w-14 h-14 rounded-xl bg-red-50 text-vj-red flex items-center justify-center shrink-0">
@@ -61,21 +59,30 @@ export default function StepPassengerInfo({
         </div>
       </div>
 
-      {/* Collapsible Adult Passenger Form Card */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200/80 overflow-hidden">
-        <button
-          type="button"
-          onClick={onToggleFormOpen}
-          className="w-full bg-[#EFEFF1] px-5 py-3 flex items-center justify-between text-sm font-extrabold text-slate-800"
-        >
-          <span className="flex items-center gap-2">
-            <span>👤</span>
-            <span>Người lớn 1</span>
-          </span>
-          <span className="text-xs">{passengerFormOpen ? '▲' : '▼'}</span>
-        </button>
+      {/* Mỗi hành khách một khối thu gọn được */}
+      {passengers.map((passenger) => {
+        const isAdult = passenger.type === 'ADULT';
+        const open = !closed[passenger.key];
+        const formErrors = errors[passenger.key] || {};
+        const onUpdateField = (field, value) => onUpdatePassenger(passenger.key, field, value);
+        return (
+          <div key={passenger.key} className="bg-white rounded-xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setClosed((c) => ({ ...c, [passenger.key]: open }))}
+              className="w-full bg-[#EFEFF1] px-5 py-3 flex items-center justify-between text-sm font-extrabold text-slate-800"
+            >
+              <span className="flex items-center gap-2">
+                <span>👤</span>
+                <span>{passenger.label}</span>
+                {Object.keys(formErrors).length > 0 && (
+                  <span className="text-xs font-semibold text-vj-red">(còn thiếu thông tin)</span>
+                )}
+              </span>
+              <span className="text-xs">{open ? '▲' : '▼'}</span>
+            </button>
 
-        {passengerFormOpen && (
+            {open && (
           <div className="p-5 sm:p-6 space-y-5">
             {/* Gender Radio Row */}
             <div className="flex items-center gap-8 text-xs sm:text-sm font-medium text-slate-700">
@@ -83,7 +90,7 @@ export default function StepPassengerInfo({
                 <label key={g} className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="radio"
-                    name="passengerGender"
+                    name={`gender-${passenger.key}`}
                     checked={passenger.gender === g}
                     onChange={() => onUpdateField('gender', g)}
                     className="accent-vj-red w-4 h-4"
@@ -200,7 +207,9 @@ export default function StepPassengerInfo({
               </div>
             </div>
 
-            {/* Row 3: Flag +84 Số điện thoại* | Email* */}
+            {isAdult && (
+<>
+{/* Row 3: Flag +84 Số điện thoại* | Email* */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div>
                 <label
@@ -255,11 +264,16 @@ export default function StepPassengerInfo({
               </div>
             </div>
 
-            {/* Full-width Optional / ID Fields */}
+            </>
+)}
+
+            {passenger.type !== 'INFANT' && (
+<>
+{/* Full-width Optional / ID Fields */}
             <div>
               <input
                 type="text"
-                placeholder="CCCD / Hộ chiếu*"
+                placeholder={isAdult ? 'CCCD / Hộ chiếu*' : 'CCCD / Hộ chiếu (không bắt buộc)'}
                 value={passenger.idCard}
                 onChange={(e) => onUpdateField('idCard', e.target.value)}
                 className="w-full border-b border-slate-300 focus:border-vj-red pb-2 pt-1 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
@@ -269,6 +283,10 @@ export default function StepPassengerInfo({
               )}
             </div>
 
+</>
+)}
+{isAdult && (
+<>
             <div>
               <input
                 type="text"
@@ -316,17 +334,39 @@ export default function StepPassengerInfo({
                 <span>Thực hiện khảo sát và chăm sóc khách hàng</span>
               </label>
             </div>
+</>
+)}
+{passenger.type === 'INFANT' && (
+<div>
+  <label className="block text-[11px] font-semibold text-slate-500">Người lớn đi kèm (địu trước ngực)*</label>
+  <select
+    value={passenger.guardianKey}
+    onChange={(e) => onUpdateField('guardianKey', e.target.value)}
+    className="w-full bg-transparent border-b border-slate-300 pb-1.5 pt-1 text-sm font-semibold text-slate-900 focus:outline-none"
+  >
+    {adults.map((a) => (
+      <option key={a.key} value={a.key}>
+        {fullName(a) || a.label}
+      </option>
+    ))}
+  </select>
+  {formErrors.guardianKey && <div className="text-[11px] italic text-vj-red mt-1">{formErrors.guardianKey}</div>}
+  <p className="mt-2 text-xs text-slate-500">Em bé ngồi cùng người lớn, không chiếm ghế và không thu thêm tiền.</p>
+</div>
+)}
           </div>
-        )}
-      </div>
+            )}
+          </div>
+        );
+      })}
 
       {/* Save Passenger Info Card */}
       <div className="bg-white rounded-xl px-5 py-3.5 shadow-sm border border-slate-200/80">
         <label className="flex items-center gap-3 text-xs sm:text-sm text-slate-700 cursor-pointer">
           <input
             type="checkbox"
-            checked={passenger.saveForNext}
-            onChange={(e) => onUpdateField('saveForNext', e.target.checked)}
+            checked={contact.saveForNext}
+            onChange={(e) => onUpdateContact('saveForNext', e.target.checked)}
             className="accent-vj-red w-4 h-4"
           />
           <span>Lưu thông tin hành khách cho các lần đặt vé sau</span>
@@ -336,14 +376,14 @@ export default function StepPassengerInfo({
       {/* Mandatory Terms Agreement Card */}
       <div
         className={`bg-white rounded-xl px-5 py-4 shadow-sm border ${
-          formErrors.agreeTerms ? 'border-vj-red bg-red-50/30' : 'border-slate-200/80'
+          agreeError ? 'border-vj-red bg-red-50/30' : 'border-slate-200/80'
         }`}
       >
         <label className="flex items-start gap-3 text-xs sm:text-[13px] text-slate-700 cursor-pointer leading-relaxed">
           <input
             type="checkbox"
-            checked={passenger.agreeTerms}
-            onChange={(e) => onUpdateField('agreeTerms', e.target.checked)}
+            checked={contact.agreeTerms}
+            onChange={(e) => onUpdateContact('agreeTerms', e.target.checked)}
             className="accent-vj-red w-4 h-4 mt-0.5 shrink-0"
           />
           <span>
@@ -358,9 +398,9 @@ export default function StepPassengerInfo({
             <span className="text-blue-600 font-semibold">ViVuAir.com</span>
           </span>
         </label>
-        {formErrors.agreeTerms && (
+        {agreeError && (
           <div className="text-[11px] italic text-vj-red mt-1.5 pl-7">
-            {formErrors.agreeTerms}
+            {agreeError}
           </div>
         )}
       </div>

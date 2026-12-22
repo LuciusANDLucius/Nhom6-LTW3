@@ -34,7 +34,9 @@ public record CheckInTicketDTO(
         String checkinChannel,
         String checkedInBy,
         LocalDateTime checkedInAt,
-        LocalDateTime boardedAt) {
+        LocalDateTime boardedAt,
+        String passengerType,
+        String guardianName) {
 
     public static CheckInTicketDTO of(CheckInRecord r) {
         return build(r, r.getIdNumber());
@@ -42,7 +44,9 @@ public record CheckInTicketDTO(
 
     // Dùng cho các API công khai (Online Check-in): che số CCCD/hộ chiếu, chỉ để lộ 4 số cuối
     public static CheckInTicketDTO forPassenger(CheckInRecord r) {
-        return build(r, maskIdNumber(r.getIdNumber()));
+        // Mã CHD-n / INF-n do sàn tự sinh cho trẻ không có giấy tờ: không hiển thị cho khách
+        String id = r.getIdNumber() != null && r.getIdNumber().matches("(CHD|INF)-\\d+") ? null : r.getIdNumber();
+        return build(r, maskIdNumber(id));
     }
 
     static String maskIdNumber(String idNumber) {
@@ -63,6 +67,7 @@ public record CheckInTicketDTO(
                 r.getExcessBaggageFee(), r.getBagTagCode(), r.getSpecialServiceCode(),
                 r.isBaggageOffloaded(),
                 r.getCheckinChannel(), r.getCheckedInBy(),
-                r.getCheckedInAt(), r.getBoardedAt());
+                r.getCheckedInAt(), r.getBoardedAt(),
+                r.getPassengerType(), r.getGuardianName());
     }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { bookingApi, flightApi, getErrorMessage, voucherApi } from '../../../api/client';
 import { VIET_FARE_CLASSES } from '../../../data/bookingConstants';
 import { getDemoMinPrice } from '../../../data/vietjetData';
@@ -8,7 +8,8 @@ import BookingSummarySidebar from './BookingSummarySidebar';
 import StepPassengerInfo from './StepPassengerInfo';
 import StepPayment from './StepPayment';
 import StepSelectFlight from './StepSelectFlight';
-import StepServices, { BAGGAGE_OPTIONS, PASSENGER_EXTRAS } from './StepServices';
+import StepServices from './StepServices';
+import { buildPassengers, fullName, hasSeat, toRequest, validatePassengers } from './passengers';
 
 export default function FlightSearchPage({
   results,
@@ -31,46 +32,27 @@ export default function FlightSearchPage({
   // Step 1 state
   const [selectedCell, setSelectedCell] = useState(() => initialDraft?.selectedCell || null);
 
-  // Step 2 state (Passenger Form)
-  const [passengerFormOpen, setPassengerFormOpen] = useState(true);
-  const [passenger, setPassenger] = useState(() => ({
-    gender: 'Nam',
-    lastName: '',
-    firstName: '',
-    dob: '',
-    country: 'Việt Nam',
-    phone: '',
-    email: '',
-    idCard: '',
-    address: '',
-    skyjoyId: '',
-    allowPromo: false,
-    allowSurvey: false,
-    saveForNext: false,
-    agreeTerms: false,
-    ...(initialDraft?.passenger || {}),
-  }));
-  const [formErrors, setFormErrors] = useState({});
-
-  // Step 3 state (Seat Map, Baggage, Travel Safe Insurance, Passenger Extras)
-  const [selectedSeat, setSelectedSeat] = useState(null);
-  const [selectedBaggage, setSelectedBaggage] = useState(() => {
-    if (initialDraft?.selectedBaggageId) {
-      return (
-        BAGGAGE_OPTIONS.find((b) => b.id === initialDraft.selectedBaggageId) || BAGGAGE_OPTIONS[1]
-      );
-    }
-    return BAGGAGE_OPTIONS[1];
-  });
-  const [travelSafe, setTravelSafe] = useState(
-    initialDraft?.travelSafe !== undefined ? initialDraft.travelSafe : true
+  // Bước 2 & 3: mỗi hành khách giữ thông tin, ghế và dịch vụ riêng
+  const [passengerState, setPassengers] = useState(() =>
+    buildPassengers(searchParams, initialDraft?.passengers)
   );
-  const [selectedExtras, setSelectedExtras] = useState(() => initialDraft?.selectedExtras || []);
+  const passengers = useMemo(
+    () => buildPassengers(searchParams, passengerState),
+    [searchParams.adults, searchParams.children, searchParams.infants, passengerState]
+  );
+  const [contact, setContact] = useState({ saveForNext: false, agreeTerms: false });
+  const [formErrors, setFormErrors] = useState({});
+  const [agreeError, setAgreeError] = useState('');
+  const [quote, setQuote] = useState(null);
 
   // Step 4 state (Payment & PNR)
   const [paymentMethod, setPaymentMethod] = useState('vnpay');
   const [confirmedBooking, setConfirmedBooking] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  // Đơn giữ chỗ đã tạo nhưng thanh toán lỗi do hãng tạm thời không phản hồi (503):
+  // bấm lại thì thanh toán tiếp đơn này, không tạo đơn mới (ghế đang được giữ cho đơn cũ)
+  const pendingBookingRef = useRef(null);
+  const holdingSeatRef = useRef(false);
   const [bookingError, setBookingError] = useState('');
 
   // Ghế thật của chuyến đang chọn (null nếu đang dùng dữ liệu minh họa)
@@ -87,8 +69,6 @@ export default function FlightSearchPage({
 
   const fromAirport = airports.find((a) => a.code === searchParams.from);
   const toAirport = airports.find((a) => a.code === searchParams.to);
-  const searchedPassengers = searchParams.adults + searchParams.children + searchParams.infants;
-  const passengerCount = 1;
   const promoDiscount = 0;
   const cheapestFlightId = (results || []).reduce(
     (best, f) => (best === null || f.basePrice < best.basePrice ? f : best),
@@ -176,19 +156,19 @@ export default function FlightSearchPage({
     };
   }, [selectedFlight?.id, usingDemoData]);
 
+  // Đổi chuyến hoặc đổi khoang thì ghế đã chọn không còn đúng: nhả hết
   useEffect(() => {
-    setSelectedSeat((prev) => (prev && prev.flightId !== selectedFlight?.id ? null : prev));
-  }, [selectedFlight?.id]);
-
-  useEffect(() => {
-    setSelectedSeat((prev) => {
-      if (prev?.seatClass && cabin && prev.seatClass !== cabin) {
-        if (prev.id) flightApi.releaseSeat(prev.id).catch(() => {});
-        return null;
-      }
-      return prev;
-    });
-  }, [cabin]);
+    if (!selectedFlight) return; // chưa tải xong kết quả: chưa kết luận được ghế nào cũ
+    const stale = passengers.filter(
+      (p) =>
+        p.seat &&
+        (p.seat.flightId !== selectedFlight?.id || (p.seat.seatClass && cabin && p.seat.seatClass !== cabin))
+    );
+    if (stale.length === 0) return;
+    stale.forEach((p) => p.seat.id && flightApi.releaseSeat(p.seat.id).catch(() => {}));
+    const keys = new Set(stale.map((p) => p.key));
+    setPassengers(passengers.map((p) => (keys.has(p.key) ? { ...p, seat: null } : p)));
+  }, [selectedFlight?.id, cabin]);
 
   useEffect(() => {
     if (confirmedBooking) {
@@ -204,10 +184,7 @@ export default function FlightSearchPage({
         searchParams,
         step,
         selectedCell,
-        passenger,
-        selectedBaggageId: selectedBaggage?.id || null,
-        travelSafe,
-        selectedExtras,
+        passengers,
         savedAt: Date.now(),
       };
       localStorage.setItem('vivuBookingDraft', JSON.stringify(draft));
@@ -219,27 +196,63 @@ export default function FlightSearchPage({
     searchParams,
     step,
     selectedCell,
-    passenger,
-    selectedBaggage,
-    travelSafe,
-    selectedExtras,
+    passengers,
   ]);
 
   useEffect(() => {
     if (user?.email) {
-      setPassenger((prev) => (prev.email ? prev : { ...prev, email: user.email }));
+      setPassengers((prev) => prev.map((p, i) => (i === 0 && !p.email ? { ...p, email: user.email } : p)));
     }
   }, [user]);
 
-  const rawBaseFareVnd =
+  // Sàn tính giá: giao diện chỉ hiển thị đúng bảng kê sàn trả về (dịch vụ chỉ tính từ bước 3)
+  const quoteBody =
     selectedFlight && selectedFare
-      ? Math.round(selectedFlight.basePrice * selectedFare.multiplier) * passengerCount
+      ? JSON.stringify({
+          flightId: selectedFlight.id,
+          fareClass: selectedFare.id,
+          promoCode: appliedVoucher?.valid ? appliedVoucher.code : '',
+          passengers: toRequest(passengers, { withServices: step >= 3 }).map(
+            ({ type, seatId, baggageId, extraIds, travelSafe }) => ({
+              type,
+              seatId: step >= 3 ? seatId : null,
+              baggageId,
+              extraIds,
+              travelSafe,
+            })
+          ),
+        })
+      : '';
+
+  useEffect(() => {
+    if (!quoteBody || usingDemoData) {
+      setQuote(null);
+      return;
+    }
+    let active = true;
+    bookingApi
+      .quote(JSON.parse(quoteBody))
+      .then((data) => active && setQuote(data))
+      .catch(() => active && setQuote(null));
+    return () => {
+      active = false;
+    };
+  }, [quoteBody, usingDemoData]);
+
+  const lines = quote?.lines || [];
+  const sumLines = (...keys) =>
+    lines.reduce((total, line) => total + keys.reduce((sum, key) => sum + Number(line[key] || 0), 0), 0);
+  // Khi chưa có báo giá của sàn (đang tải / dữ liệu minh họa) chỉ ước tính giá vé
+  const estimatedFare =
+    selectedFlight && selectedFare
+      ? Math.round(selectedFlight.basePrice * selectedFare.multiplier) *
+        passengers.reduce((n, p) => n + (p.type === 'ADULT' ? 1 : p.type === 'CHILD' ? 0.85 : 0), 0)
       : 0;
-  const voucherDiscountVnd =
-    selectedFlight && appliedVoucher?.valid ? Number(appliedVoucher.discountAmount || 0) : 0;
+  const rawBaseFareVnd = quote ? sumLines('fare') : Math.round(estimatedFare);
+  const voucherDiscountVnd = quote ? Number(quote.discountAmount || 0) : 0;
   const baseFareVnd = Math.max(0, rawBaseFareVnd - voucherDiscountVnd);
-  const taxFeeVnd = selectedFlight
-    ? Math.round(baseFareVnd * 0.25 + 450000 * passengerCount)
+  const taxFeeVnd = quote
+    ? Number(quote.serviceFeeAmount) + Number(quote.airportFeeAmount) + Number(quote.taxAmount)
     : 0;
 
   useEffect(() => {
@@ -308,81 +321,75 @@ export default function FlightSearchPage({
       active = false;
     };
   }, [rawBaseFareVnd, selectedFlight?.id, selectedFare?.id, user?.id]);
-  const seatVnd = (selectedSeat?.price || 0) * passengerCount;
-  const baggageVnd = (selectedBaggage?.price || 0) * passengerCount;
-  const extrasVnd =
-    PASSENGER_EXTRAS.filter((e) => selectedExtras.includes(e.id)).reduce(
-      (sum, e) => sum + e.price,
-      0
-    ) * passengerCount;
-  const servicesVnd = step >= 3 ? seatVnd + baggageVnd + extrasVnd : 0;
-  const insuranceVnd = step >= 3 && travelSafe ? 44000 * passengerCount : 0;
+  const insuranceVnd = sumLines('insurance');
+  const servicesVnd = sumLines('seat', 'baggage', 'extras');
   const tripSubtotalVnd = selectedFlight ? baseFareVnd + taxFeeVnd + servicesVnd : 0;
-  const grandTotalVnd = selectedFlight ? tripSubtotalVnd + insuranceVnd : 0;
+  const grandTotalVnd = quote ? Number(quote.totalPrice) : tripSubtotalVnd;
 
-  const handleToggleExtra = (id) => {
-    setSelectedExtras((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const fullPassengerName = [passenger.lastName, passenger.firstName]
-    .filter(Boolean)
-    .join(' ')
-    .toUpperCase();
-
-  const updatePassengerField = (field, value) => {
-    setPassenger((prev) => ({ ...prev, [field]: value }));
+  const updatePassenger = (key, field, value) => {
+    setPassengers(passengers.map((p) => (p.key === key ? { ...p, [field]: value } : p)));
     setFormErrors((prev) => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
+      if (!prev[key]?.[field]) return prev;
+      const { [field]: _removed, ...rest } = prev[key];
+      return { ...prev, [key]: rest };
     });
   };
 
-  const handleSelectSeat = async (seat) => {
+  const updateContact = (field, value) => {
+    setContact((prev) => ({ ...prev, [field]: value }));
+    if (field === 'agreeTerms') setAgreeError('');
+  };
+
+  // Chọn ghế miễn phí với hạng Deluxe trở lên
+  const seatPrice = (seat) => (selectedFare && selectedFare.id !== 'eco' ? 0 : seat.price || 0);
+
+  const setSeatOf = (key, seat) =>
+    setPassengers((prev) => buildPassengers(searchParams, prev).map((p) => (p.key === key ? { ...p, seat } : p)));
+
+  // Trả về true khi đã ghi nhận được ghế cho hành khách
+  const handleSelectSeat = async (key, seat) => {
+    if (holdingSeatRef.current) return false; // đang giữ một ghế khác, bỏ qua cú bấm chồng
     setSeatError('');
+    const old = passengers.find((p) => p.key === key)?.seat;
     if (!seat) {
-      if (selectedSeat?.id) flightApi.releaseSeat(selectedSeat.id).catch(() => {});
-      setSelectedSeat(null);
-      return;
+      if (old?.id) flightApi.releaseSeat(old.id).catch(() => {});
+      setSeatOf(key, null);
+      return true;
     }
     if (!seats) {
-      setSelectedSeat({ ...seat, flightId: selectedFlight?.id });
-      return;
+      setSeatOf(key, { ...seat, flightId: selectedFlight?.id });
+      return true;
     }
     if (!user) {
       setSeatError('Vui lòng đăng nhập để chọn ghế.');
       onRequireLogin();
-      return;
+      return false;
     }
+    holdingSeatRef.current = true;
     try {
       await flightApi.holdSeat(seat.id);
-      if (selectedSeat?.id && selectedSeat.id !== seat.id) {
-        flightApi.releaseSeat(selectedSeat.id).catch(() => {});
+      if (old?.id && old.id !== seat.id) {
+        flightApi.releaseSeat(old.id).catch(() => {});
       }
-      setSelectedSeat({ ...seat, flightId: selectedFlight.id });
+      setSeatOf(key, { ...seat, flightId: selectedFlight.id });
+      return true;
     } catch (err) {
       setSeatError(getErrorMessage(err));
       flightApi.getSeats(selectedFlight.id).then(setSeats).catch(() => {});
+      return false;
+    } finally {
+      holdingSeatRef.current = false;
     }
   };
 
   const validateStep2 = () => {
-    const errs = {};
-    if (!passenger.lastName.trim()) errs.lastName = '*Vui lòng nhập họ';
-    if (!passenger.firstName.trim())
-      errs.firstName = '*Vui lòng nhập tên đệm và tên theo đúng thứ tự giấy tờ tùy thân';
-    if (!passenger.dob.trim()) errs.dob = '*Vui lòng chọn ngày sinh';
-    if (!passenger.idCard.trim()) errs.idCard = '*Vui lòng nhập CCCD / Hộ chiếu';
-    if (!passenger.country.trim()) errs.country = '*Vui lòng chọn quốc gia';
-    if (!passenger.phone.trim()) errs.phone = '*Vui lòng nhập số điện thoại';
-    if (!passenger.email.trim()) errs.email = '*Vui lòng nhập địa chỉ email của bạn.';
-    if (!passenger.agreeTerms)
-      errs.agreeTerms = '*Vui lòng đồng ý với điều khoản và điều kiện trước khi tiếp tục.';
+    const errs = validatePassengers(passengers, selectedFlight?.departureTime || searchParams.departDate);
     setFormErrors(errs);
-    return Object.keys(errs).length === 0;
+    const agree = contact.agreeTerms
+      ? ''
+      : '*Vui lòng đồng ý với điều khoản và điều kiện trước khi tiếp tục.';
+    setAgreeError(agree);
+    return Object.keys(errs).length === 0 && !agree;
   };
 
   const handleShiftDate = (daysDelta) => {
@@ -419,35 +426,39 @@ export default function FlightSearchPage({
     }
 
     setSubmitting(true);
+    const request = {
+      flightId: selectedFlight.id,
+      fareClass: selectedFare.id,
+      promoCode: appliedVoucher?.valid ? appliedVoucher.code : '',
+      contactEmail: passengers[0].email.trim(),
+      contactPhone: passengers[0].phone.trim(),
+      passengers: toRequest(passengers, { withServices: true }),
+    };
+    const retryKey = JSON.stringify(request);
     try {
-      const created = await bookingApi.create({
-        flightId: selectedFlight.id,
-        fareClass: selectedFare.id,
-        promoCode: appliedVoucher?.valid ? appliedVoucher.code : '',
-        servicesAmount: servicesVnd + insuranceVnd,
-        contactEmail: passenger.email.trim(),
-        contactPhone: passenger.phone.trim(),
-        passengers: [
-          {
-            fullName: fullPassengerName,
-            idNumber: passenger.idCard.trim(),
-            // TH1: Khách chọn ghế yêu thích -> gửi seatId. TH2: Không chọn -> null (chọn khi Check-in)
-            seatId: selectedSeat ? selectedSeat.id : null,
-          },
-        ],
-      });
+      const pending = pendingBookingRef.current;
+      if (pending && pending.key !== retryKey) {
+        // Khách đổi thông tin sau lần thanh toán lỗi: hủy đơn chờ cũ để nó không giữ / nhả nhầm ghế
+        await bookingApi.cancel(pending.booking.id).catch(() => {});
+        pendingBookingRef.current = null;
+      }
+      const created =
+        pending && pending.key === retryKey ? pending.booking : await bookingApi.create(request);
       // Thanh toán giả lập ngay sau khi tạo đơn giữ chỗ -> chuyển sang CONFIRMED, chốt ghế BOOKED & đồng bộ check-in hãng
+      pendingBookingRef.current = created.status === 'PENDING_PAYMENT' ? { key: retryKey, booking: created } : null;
       const result =
         created.status === 'PENDING_PAYMENT'
           ? await bookingApi.pay(created.id, {
               paymentMethod: (paymentMethod || 'CARD').toUpperCase(),
             })
           : created;
+      pendingBookingRef.current = null;
       const booking = {
         id: result.id,
         pnr: result.bookingCode,
-        passengerName: result.passengers[0]?.fullName || fullPassengerName,
-        seatNumber: result.passengers[0]?.seatNumber,
+        passengerName: result.passengers.map((p) => p.fullName).join(', '),
+        seatNumber: result.passengers.map((p) => p.seatNumber).filter(Boolean).join(', '),
+        passengers: result.passengers,
         email: result.contactEmail,
         phone: result.contactPhone,
         flightNumber: result.flightNumber,
@@ -460,6 +471,11 @@ export default function FlightSearchPage({
       setConfirmedBooking(booking);
       onBookingConfirmed(booking);
     } catch (err) {
+      // Chỉ giữ lại đơn để thử thanh toán lại khi hãng tạm thời không phản hồi; lỗi khác (ghế bị hãng từ chối,
+      // hết hạn giữ chỗ...) thì đơn đã bị hủy phía máy chủ, lần sau tạo đơn mới
+      if (err?.response?.status !== 503) {
+        pendingBookingRef.current = null;
+      }
       if (err?.response?.status === 401) {
         setBookingError('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
         onRequireLogin();
@@ -661,14 +677,14 @@ export default function FlightSearchPage({
 
             {step === 2 && (
               <StepPassengerInfo
-                searchedPassengers={searchedPassengers}
+                passengers={passengers}
                 user={user}
                 onRequireLogin={onRequireLogin}
-                passengerFormOpen={passengerFormOpen}
-                onToggleFormOpen={() => setPassengerFormOpen((prev) => !prev)}
-                passenger={passenger}
-                formErrors={formErrors}
-                onUpdateField={updatePassengerField}
+                errors={formErrors}
+                onUpdatePassenger={updatePassenger}
+                contact={contact}
+                onUpdateContact={updateContact}
+                agreeError={agreeError}
               />
             )}
 
@@ -676,18 +692,14 @@ export default function FlightSearchPage({
               <StepServices
                 fromCode={searchParams.from}
                 toCode={searchParams.to}
-                passengerName={fullPassengerName}
-                selectedSeat={selectedSeat}
+                passengers={passengers.filter(hasSeat)}
+                fareId={selectedFare?.id}
+                seatPrice={seatPrice}
                 onSelectSeat={handleSelectSeat}
+                onUpdatePassenger={updatePassenger}
                 cabin={seats ? cabin : null}
                 seats={seats}
                 seatError={seatError}
-                selectedBaggage={selectedBaggage}
-                onSelectBaggage={setSelectedBaggage}
-                travelSafe={travelSafe}
-                onToggleTravelSafe={() => setTravelSafe((prev) => !prev)}
-                selectedExtras={selectedExtras}
-                onToggleExtra={handleToggleExtra}
               />
             )}
 
@@ -705,8 +717,8 @@ export default function FlightSearchPage({
 
           <BookingSummarySidebar
             step={step}
-            fullPassengerName={fullPassengerName}
-            passengerCount={passengerCount}
+            passengers={passengers}
+            lines={lines}
             fromAirport={fromAirport}
             toAirport={toAirport}
             searchParams={searchParams}

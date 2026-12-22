@@ -14,6 +14,20 @@ spring:
       ddl-auto: update   # tự động tạo hoặc cập nhật bảng từ Entity
     open-in-view: false
   # Redis trong docker-compose chạy ở cổng 6380 trên máy (lưu danh sách tài khoản bị khóa)
+  # Gửi mail qua Gmail bằng App Password. Tài khoản và mật khẩu lấy từ biến môi trường (backend/.env), không ghi vào đây.
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      "[mail.smtp.auth]": ${MAIL_SMTP_AUTH:true}
+      "[mail.smtp.starttls.enable]": ${MAIL_STARTTLS:true}
+      "[mail.smtp.starttls.required]": ${MAIL_STARTTLS:true}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
   data:
     redis:
       host: localhost
@@ -31,3 +45,8 @@ eureka:
 jwt:
   secret: ${JWT_SECRET:nhom6-airline-ticket-secret-key-at-least-32-bytes}
   expiration-ms: 86400000   # 1 ngày
+
+app:
+  mail:
+    enabled: ${MAIL_ENABLED:false}          # mặc định tắt: tài khoản test dùng địa chỉ giả
+    override-to: ${MAIL_OVERRIDE_TO:}       # có giá trị thì mọi mail gửi về địa chỉ này (dùng khi demo)

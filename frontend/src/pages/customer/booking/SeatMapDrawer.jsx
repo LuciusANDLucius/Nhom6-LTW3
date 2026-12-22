@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import AircraftSeatMap, { A320_ROWS, LEFT_COLS, RIGHT_COLS, SEAT_ZONES } from '../../../components/AircraftSeatMap';
 import { useLanguage } from '../../../i18n/LanguageContext';
+import PassengerTabs from './PassengerTabs';
 
 const DEMO_OCCUPIED = new Set([
   '1A', '1B', '1C', '1D', '1E', '1F',
@@ -29,8 +30,8 @@ function buildDemoSeats() {
 export default function SeatMapDrawer({
   fromCode,
   toCode,
-  passengerName,
-  selectedSeat,
+  passengers,
+  seatPrice,
   onSelectSeat,
   seats,
   seatError,
@@ -38,12 +39,29 @@ export default function SeatMapDrawer({
   onClose,
 }) {
   const { formatPrice } = useLanguage();
-  const displaySeats = useMemo(() => (seats && seats.length > 0 ? seats : buildDemoSeats()), [seats]);
+  const [activeKey, setActiveKey] = useState(() => (passengers.find((p) => !p.seat) || passengers[0])?.key);
+  const active = passengers.find((p) => p.key === activeKey) || passengers[0];
+  const selectedSeat = active?.seat || null;
 
-  const handleSeatClick = (seatInfo) => {
+  // Ghế người khác trong đoàn đã chọn thì không chọn được nữa
+  const displaySeats = useMemo(() => {
+    const base = seats && seats.length > 0 ? seats : buildDemoSeats();
+    const others = new Set(passengers.filter((p) => p.key !== activeKey && p.seat).map((p) => p.seat.code));
+    return base.map((s) => (others.has(s.seatNumber) ? { ...s, status: 'BOOKED' } : s));
+  }, [seats, passengers, activeKey]);
+
+  const handleSeatClick = async (seatInfo) => {
     const isSame = selectedSeat?.code === seatInfo.code;
-    onSelectSeat(isSame ? null : seatInfo);
+    const saved = await onSelectSeat(active.key, isSame ? null : seatInfo);
+    // Chọn xong thì tự chuyển sang người chưa có ghế
+    if (!isSame && saved) {
+      const next = passengers.find((p) => p.key !== active.key && !p.seat);
+      if (next) setActiveKey(next.key);
+    }
   };
+
+  const total = passengers.reduce((sum, p) => sum + (p.seat ? seatPrice(p.seat) : 0), 0);
+  const chosen = passengers.filter((p) => p.seat).length;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -64,19 +82,14 @@ export default function SeatMapDrawer({
 
         {/* Sub-header + Passenger Banner + Legend */}
         <div className="space-y-2.5 border-b border-slate-200 bg-slate-50/80 px-5 pb-3 pt-3">
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white text-center shadow-sm">
-            <div className="bg-gradient-to-r from-[#C81018] to-[#E1251B] px-3 py-2 text-white">
-              <div className="text-[11px] text-white/90">Hành khách</div>
-              <div className="text-xs font-extrabold uppercase sm:text-sm">
-                {passengerName || 'HANH KHACH 1'}
-              </div>
-            </div>
-            <div className="flex items-center justify-center gap-2 py-2 text-sm font-extrabold text-slate-900">
-              <span>{fromCode}</span>
-              <span className="text-vj-red">✈</span>
-              <span>{toCode}</span>
-            </div>
-          </div>
+          <PassengerTabs
+            passengers={passengers}
+            activeKey={active?.key}
+            onSelect={setActiveKey}
+            note={(p) => (p.seat ? `Ghế ${p.seat.code}` : 'Chưa chọn ghế')}
+            fromCode={fromCode}
+            toCode={toCode}
+          />
 
           {seatError && (
             <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
@@ -104,7 +117,7 @@ export default function SeatMapDrawer({
                   <span className={`inline-block h-3 w-3 shrink-0 rounded ${z.swatch}`} />
                   <span>{z.shortLabel}</span>
                 </span>
-                <span className="font-bold text-vj-red">{formatPrice(z.price)}</span>
+                <span className="font-bold text-vj-red">{formatPrice(seatPrice({ price: z.price }))}</span>
               </div>
             ))}
           </div>
@@ -143,15 +156,13 @@ export default function SeatMapDrawer({
         <div className="flex items-center justify-between gap-3 bg-vj-red px-5 py-3.5 text-white">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-extrabold text-vj-red">
-              {selectedSeat ? selectedSeat.code : '💺'}
+              {chosen > 0 ? chosen : '💺'}
             </div>
             <div>
               <div className="text-[11px] text-white/85">
-                {selectedSeat ? selectedSeat.label || 'Chỗ ngồi đã chọn' : 'Chưa chọn chỗ ngồi'}
+                {chosen > 0 ? `Đã chọn ${chosen}/${passengers.length} ghế` : 'Chưa chọn chỗ ngồi'}
               </div>
-              <div className="text-sm font-extrabold italic">
-                {selectedSeat ? formatPrice(selectedSeat.price) : '0 VND'}
-              </div>
+              <div className="text-sm font-extrabold italic">{formatPrice(total)}</div>
             </div>
           </div>
 
@@ -160,7 +171,7 @@ export default function SeatMapDrawer({
             onClick={onClose}
             className="rounded-lg bg-gradient-to-b from-[#FFE347] to-[#F9B700] px-5 py-2.5 text-xs font-extrabold text-vj-dark shadow hover:brightness-95 sm:text-sm"
           >
-            {selectedSeat ? 'Xác nhận' : 'Không, cảm ơn'}
+            {chosen > 0 ? 'Xác nhận' : 'Không, cảm ơn'}
           </button>
         </div>
       </div>

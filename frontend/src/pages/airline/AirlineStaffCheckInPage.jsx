@@ -40,7 +40,8 @@ const allowanceByFare = (fareClass) => {
 
 // Modal Check-in tại quầy DCS (xác minh CCCD, cân hành lý, tính quá cước, SSR, chọn/đổi ghế)
 function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
-  const allowance = allowanceByFare(rec.fareClass);
+  const isInfant = rec.passengerType === 'INFANT';
+  const allowance = isInfant ? 0 : Math.max(allowanceByFare(rec.fareClass), rec.baggageAllowanceKg || 0);
   const [bagCount, setBagCount] = useState(rec.checkedBaggageCount || 0);
   const [weightKg, setWeightKg] = useState(rec.checkedBaggageWeightKg || 0);
   const [ssr, setSsr] = useState(rec.specialServiceCode || 'NONE');
@@ -103,6 +104,11 @@ function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
           </label>
         </div>
 
+        {isInfant ? (
+          <p className="text-xs text-slate-600">
+            Em bé ngồi cùng {rec.guardianName}: không có ghế riêng và không có hành lý ký gửi.
+          </p>
+        ) : (
         <div className="grid grid-cols-2 gap-3.5">
           <div>
             <label className="occ-label">Số kiện hành lý ký gửi</label>
@@ -129,6 +135,7 @@ function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
             />
           </div>
         </div>
+        )}
 
         {bagCount > 0 && (
           <div
@@ -164,6 +171,7 @@ function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
               ))}
             </select>
           </div>
+          {!isInfant && (
           <div>
             <label className="occ-label">
               Số ghế ({requiredCabin === 'BUSINESS' ? 'Thương gia' : 'Phổ thông'})
@@ -181,6 +189,7 @@ function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
               ))}
             </select>
           </div>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
@@ -413,7 +422,7 @@ export default function AirlineStaffCheckInPage({ user }) {
       await airlineCheckInApi.offloadBaggage(rec.id);
       setNotice({
         type: 'warning',
-        text: `Đã xác nhận bốc dỡ hành lý ${rec.bagTagCode || ''} của khách No-show ${rec.passengerName}.`,
+        text: `Đã xác nhận bốc dỡ hành lý ${rec.bagTagCode || ''} của khách ${rec.passengerName}.`,
       });
       setPpbmAlert((prev) =>
         prev
@@ -738,8 +747,14 @@ export default function AirlineStaffCheckInPage({ user }) {
                         {r.flightNumber} ({r.from} → {r.to})
                       </div>
                       <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
-                        <span>{r.seatNumber ? `Ghế ${r.seatNumber}` : 'Chưa gán ghế'}</span>
-                        {r.ticketStatus === 'ACTIVE' && r.checkinStatus !== 'BOARDED' && !isFlightClosed && (
+                        <span>
+                          {r.passengerType === 'INFANT'
+                            ? `Em bé · cùng ${r.guardianName}`
+                            : r.seatNumber
+                              ? `Ghế ${r.seatNumber}`
+                              : 'Chưa gán ghế'}
+                        </span>
+                        {r.passengerType !== 'INFANT' && r.ticketStatus === 'ACTIVE' && r.checkinStatus !== 'BOARDED' && !isFlightClosed && (
                           <button
                             type="button"
                             onClick={() => openChangeSeatModal(r)}
@@ -795,6 +810,17 @@ export default function AirlineStaffCheckInPage({ user }) {
                           className="occ-btn-primary px-2.5 py-1 text-xs"
                         >
                           Check-in
+                        </button>
+                      )}
+                      {r.ticketStatus !== 'ACTIVE' && r.checkedBaggageCount > 0 && !r.baggageOffloaded && (
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => handleOffloadBaggage(r)}
+                          className="occ-btn-danger px-2 py-1 text-xs"
+                          title="Vé đã hủy: bốc dỡ hành lý khỏi hầm tàu"
+                        >
+                          Bốc dỡ
                         </button>
                       )}
                       {r.ticketStatus === 'ACTIVE' && r.checkinStatus === 'CHECKED_IN' && (

@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import SeatMapDrawer from './SeatMapDrawer';
+import PassengerTabs from './PassengerTabs';
+import { fullName } from './passengers';
 
 export const BAGGAGE_OPTIONS = [
   { id: 'none', label: 'Không mua thêm hành lý', desc: 'Chỉ bao gồm 7kg hành lý xách tay', price: 0 },
   { id: '20kg', label: 'Gói 20kg', desc: 'Hành lý ký gửi 20kg — Phổ biến nhất', price: 200000 },
-  { id: '30kg', label: 'Gói 30kg', desc: 'Hành lý ký gửi 30kg cho chuyến đi dài ngày', price: 310000 },
-  { id: '40kg', label: 'Gói 40kg', desc: 'Hành lý ký gửi 40kg tiết kiệm tối đa', price: 420000 },
+  { id: '30kg', label: 'Gói 30kg', desc: 'Hành lý ký gửi 30kg cho chuyến đi dài ngày', price: 300000 },
+  { id: '40kg', label: 'Gói 40kg', desc: 'Hành lý ký gửi 40kg tiết kiệm tối đa', price: 400000 },
 ];
 
 export const PASSENGER_EXTRAS = [
@@ -14,6 +16,126 @@ export const PASSENGER_EXTRAS = [
   { id: 'meal-chicken', label: 'Cơm gà xối mỡ + Trà đào', desc: 'Món bán chạy nhất E-Menu Vi Vu Air', price: 125000 },
   { id: 'priority', label: 'Ưu tiên làm thủ tục (Priority)', desc: 'Check-in quầy riêng & ưu tiên lên tàu bay', price: 140000 },
 ];
+
+export const INSURANCE_PRICE = 44000;
+
+// Deluxe / SkyBoss / Business đã gồm hành lý ký gửi và chọn ghế; SkyBoss, Business gồm một suất ăn (khớp ServiceCatalog)
+const INCLUDED_BAGGAGE = { deluxe: '20kg', premium: '30kg', business: '40kg' };
+const MEAL_INCLUDED = ['premium', 'business'];
+
+const baggagePrice = (id, fareId) => {
+  const price = (key) => BAGGAGE_OPTIONS.find((b) => b.id === key)?.price || 0;
+  return Math.max(0, price(id) - price(INCLUDED_BAGGAGE[fareId]));
+};
+
+const isMeal = (id) => id.startsWith('meal-');
+
+function extrasPrice(ids, fareId) {
+  const freeMeal = MEAL_INCLUDED.includes(fareId) ? ids.find(isMeal) : null;
+  return PASSENGER_EXTRAS.filter((e) => ids.includes(e.id) && e.id !== freeMeal).reduce(
+    (sum, e) => sum + e.price,
+    0
+  );
+}
+
+function ServiceCard({ icon, title, lines, price, onClick }) {
+  const { formatPrice } = useLanguage();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full text-left bg-white rounded-xl p-4 sm:px-5 shadow-sm border border-slate-200/80 hover:border-red-300 hover:shadow-md transition flex items-center justify-between gap-4"
+    >
+      <div className="flex items-center gap-4 min-w-0">
+        <ServiceIcon type={icon} />
+        <div className="min-w-0">
+          <div className="text-sm sm:text-[15px] font-extrabold italic text-slate-900">{title}</div>
+          {lines.map((line) => (
+            <div key={line} className="text-xs text-slate-500 mt-0.5">
+              {line}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-3 shrink-0">
+        {price > 0 && (
+          <span className="text-sm sm:text-base font-extrabold italic text-vj-red">{formatPrice(price)}</span>
+        )}
+        <span className="text-slate-400 text-xl font-bold">›</span>
+      </div>
+    </button>
+  );
+}
+
+// Bảng bên phải: chọn hành khách rồi chọn dịch vụ cho người đó
+function ServiceDrawer({ title, passengers, note, fromCode, toCode, total, onClose, children }) {
+  const { formatPrice } = useLanguage();
+  const [activeKey, setActiveKey] = useState(passengers[0]?.key);
+  const active = passengers.find((p) => p.key === activeKey) || passengers[0];
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="fixed inset-0 bg-black/45" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-[470px] bg-white h-full shadow-2xl flex flex-col animate-notice-in">
+        <div className="bg-vj-red text-white px-5 py-3.5 flex items-center justify-between">
+          <div className="w-6" />
+          <h3 className="text-sm font-extrabold uppercase">{title}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-full hover:bg-white/20 flex items-center justify-center font-bold"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
+          <PassengerTabs
+            passengers={passengers}
+            activeKey={active.key}
+            onSelect={setActiveKey}
+            note={note}
+            fromCode={fromCode}
+            toCode={toCode}
+          />
+        </div>
+        <div className="flex-1 overflow-y-auto p-5 space-y-3">{children(active)}</div>
+        <div className="bg-vj-red text-white px-5 py-3.5 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] text-white/85">Tổng cả đoàn</div>
+            <div className="text-sm font-extrabold italic">{formatPrice(total)}</div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-gradient-to-b from-[#FFE347] to-[#F9B700] text-vj-dark font-extrabold text-sm px-6 py-2.5 shadow"
+          >
+            Xác nhận
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Option({ active, title, desc, price, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full text-left rounded-xl p-4 border-2 transition flex items-center justify-between gap-3 ${
+        active ? 'border-vj-red bg-red-50/40 shadow-sm' : 'border-slate-200 hover:border-red-200'
+      }`}
+    >
+      <div>
+        <div className="text-sm font-extrabold text-slate-900">
+          {active ? '✓ ' : ''}
+          {title}
+        </div>
+        {desc && <div className="text-xs text-slate-500 mt-0.5">{desc}</div>}
+      </div>
+      {price && <strong className="text-sm font-extrabold italic text-vj-red shrink-0">{price}</strong>}
+    </button>
+  );
+}
 
 function ServiceIcon({ type }) {
   if (type === 'seat') {
@@ -71,26 +193,41 @@ function ServiceIcon({ type }) {
 export default function StepServices({
   fromCode,
   toCode,
-  passengerName,
-  selectedSeat,
+  passengers,
+  fareId,
+  seatPrice,
   onSelectSeat,
+  onUpdatePassenger,
   seats,
   seatError,
   cabin,
-  selectedBaggage,
-  onSelectBaggage,
-  travelSafe,
-  onToggleTravelSafe,
-  selectedExtras,
-  onToggleExtra,
 }) {
   const { formatPrice } = useLanguage();
-  const [activeDrawer, setActiveDrawer] = useState(null); // 'seat' | 'baggage' | 'extras' | null
+  const [activeDrawer, setActiveDrawer] = useState(null); // 'seat' | 'baggage' | 'meal' | 'insurance' | 'extras'
 
-  const extrasTotal = PASSENGER_EXTRAS.filter((e) => selectedExtras.includes(e.id)).reduce(
-    (sum, e) => sum + e.price,
-    0
-  );
+  const meals = PASSENGER_EXTRAS.filter((e) => isMeal(e.id));
+  const others = PASSENGER_EXTRAS.filter((e) => !isMeal(e.id));
+  const sum = (fn) => passengers.reduce((total, p) => total + fn(p), 0);
+  const perPerson = (fn) => passengers.map((p) => `${fullName(p) || p.label}: ${fn(p)}`);
+
+  const seatTotal = sum((p) => (p.seat ? seatPrice(p.seat) : 0));
+  const baggageTotal = sum((p) => baggagePrice(p.baggageId, fareId));
+  const insuranceTotal = sum((p) => (p.travelSafe ? INSURANCE_PRICE : 0));
+  const mealTotal = sum((p) => extrasPrice(p.extraIds.filter(isMeal), fareId));
+  const otherTotal = sum((p) => extrasPrice(p.extraIds.filter((id) => !isMeal(id)), fareId));
+
+  const names = (p, list) =>
+    list.filter((e) => p.extraIds.includes(e.id)).map((e) => e.label).join(', ') || 'Chưa chọn';
+  const baggageName = (p) => BAGGAGE_OPTIONS.find((b) => b.id === p.baggageId)?.label;
+
+  const toggleExtra = (p, id) =>
+    onUpdatePassenger(
+      p.key,
+      'extraIds',
+      p.extraIds.includes(id) ? p.extraIds.filter((x) => x !== id) : [...p.extraIds, id]
+    );
+
+  const drawerProps = { passengers, fromCode, toCode, onClose: () => setActiveDrawer(null) };
 
   return (
     <div className="space-y-3.5 animate-notice-in">
@@ -98,149 +235,48 @@ export default function StepServices({
         Đừng quên mua hành lý, suất ăn, chọn chỗ ngồi và hơn thế nữa...
       </h2>
 
-      {/* 1. Chọn chỗ ngồi yêu thích */}
-      <button
-        type="button"
+      <ServiceCard
+        icon="seat"
+        title="Chọn chỗ ngồi yêu thích"
+        lines={perPerson((p) => (p.seat ? `ghế ${p.seat.code}` : 'chưa chọn (chọn khi Check-in)'))}
+        price={seatTotal}
         onClick={() => setActiveDrawer('seat')}
-        className="w-full text-left bg-white rounded-xl p-4 sm:px-5 shadow-sm border border-slate-200/80 hover:border-red-300 hover:shadow-md transition flex items-center justify-between gap-4"
-      >
-        <div className="flex items-center gap-4 min-w-0">
-          <ServiceIcon type="seat" />
-          <div className="min-w-0">
-            <div className="text-sm sm:text-[15px] font-extrabold italic text-slate-900">
-              Chọn chỗ ngồi yêu thích
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">
-              {selectedSeat
-                ? `Đã chọn ghế ${selectedSeat.code} (${selectedSeat.label}) • ${fromCode} ✈ ${toCode}`
-                : 'Hãy chọn chỗ ngồi yêu thích của bạn'}
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          {selectedSeat && (
-            <span className="text-sm sm:text-base font-extrabold italic text-vj-red">
-              {formatPrice(selectedSeat.price)}
-            </span>
-          )}
-          <span className="text-slate-400 text-xl font-bold">›</span>
-        </div>
-      </button>
-
-      {/* 2. Chọn hành lý / Dịch vụ nối chuyến */}
-      <button
-        type="button"
+      />
+      <ServiceCard
+        icon="baggage"
+        title="Chọn hành lý/Dịch vụ nối chuyến"
+        lines={perPerson(baggageName)}
+        price={baggageTotal}
         onClick={() => setActiveDrawer('baggage')}
-        className="w-full text-left bg-white rounded-xl p-4 sm:px-5 shadow-sm border border-slate-200/80 hover:border-red-300 hover:shadow-md transition flex items-center justify-between gap-4"
-      >
-        <div className="flex items-center gap-4 min-w-0">
-          <ServiceIcon type="baggage" />
-          <div className="min-w-0">
-            <div className="text-sm sm:text-[15px] font-extrabold italic text-slate-900">
-              Chọn hành lý/Dịch vụ nối chuyến
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">Hãy lựa chọn gói hành lý phù hợp</div>
-            <div className="mt-1.5 text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <span>{fromCode}</span>
-              <span className="text-vj-red">✈</span>
-              <span>{toCode}</span>
-            </div>
-            <div className="text-[11px] text-slate-500">{selectedBaggage.label}</div>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          {selectedBaggage.price > 0 && (
-            <span className="text-sm sm:text-base font-extrabold italic text-vj-red">
-              {formatPrice(selectedBaggage.price)}
-            </span>
-          )}
-          <span className="text-slate-400 text-xl font-bold">›</span>
-        </div>
-      </button>
-
-      {/* 3. Bảo hiểm du lịch Vi Vu Travel Safe */}
-      <button
-        type="button"
-        onClick={onToggleTravelSafe}
-        className={`w-full text-left bg-white rounded-xl p-4 sm:px-5 shadow-sm border transition flex items-center justify-between gap-4 ${
-          travelSafe
-            ? 'border-red-300 ring-1 ring-red-100'
-            : 'border-slate-200/80 hover:border-red-300'
-        }`}
-      >
-        <div className="flex items-center gap-4 min-w-0">
-          <ServiceIcon type="shield" />
-          <div className="min-w-0">
-            <div className="text-sm sm:text-[15px] font-extrabold italic text-slate-900">
-              Bảo hiểm du lịch Vi Vu Travel Safe
-            </div>
-            <div className="mt-1 text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <span>{fromCode}</span>
-              <span className="text-vj-red">✈</span>
-              <span>{toCode}</span>
-              {travelSafe && (
-                <span className="ml-2 rounded-md bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold">
-                  ✓ Đã chọn
-                </span>
-              )}
-            </div>
-            <p className="text-[11.5px] text-slate-500 mt-1 leading-snug max-w-md">
-              Bảo hiểm du lịch. Giấy chứng nhận bảo hiểm sẽ được cấp cùng vé máy bay, và không thể
-              cấp lại sau chuyến bay.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <span
-            className={`text-sm sm:text-base font-extrabold italic ${
-              travelSafe ? 'text-vj-red' : 'text-slate-400 line-through'
-            }`}
-          >
-            {formatPrice(44000)}
-          </span>
-          <span className="text-slate-400 text-xl font-bold">›</span>
-        </div>
-      </button>
-
-      {/* 4. Dịch vụ theo hành khách */}
-      <button
-        type="button"
+      />
+      <ServiceCard
+        icon="passenger"
+        title="Chọn suất ăn"
+        lines={perPerson((p) => names(p, meals))}
+        price={mealTotal}
+        onClick={() => setActiveDrawer('meal')}
+      />
+      <ServiceCard
+        icon="shield"
+        title="Bảo hiểm du lịch Vi Vu Travel Safe"
+        lines={perPerson((p) => (p.travelSafe ? 'đã chọn' : 'không mua'))}
+        price={insuranceTotal}
+        onClick={() => setActiveDrawer('insurance')}
+      />
+      <ServiceCard
+        icon="passenger"
+        title="Dịch vụ theo hành khách"
+        lines={perPerson((p) => names(p, others))}
+        price={otherTotal}
         onClick={() => setActiveDrawer('extras')}
-        className="relative w-full text-left bg-white rounded-xl p-4 sm:px-5 shadow-sm border border-slate-200/80 hover:border-red-300 hover:shadow-md transition flex items-center justify-between gap-4 overflow-hidden"
-      >
-        <span className="absolute top-0 right-0 bg-gradient-to-r from-[#FF6B35] to-[#E1251B] text-white text-[10px] font-extrabold italic px-3 py-0.5 rounded-bl-lg shadow-xs">
-          New
-        </span>
-        <div className="flex items-center gap-4 min-w-0">
-          <ServiceIcon type="passenger" />
-          <div className="min-w-0">
-            <div className="text-sm sm:text-[15px] font-extrabold italic text-slate-900">
-              Dịch vụ theo hành khách
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">
-              {selectedExtras.length > 0
-                ? `Đã chọn ${selectedExtras.length} tiện ích (suất ăn / ưu tiên)`
-                : 'Hãy chọn dịch vụ (Suất ăn nóng, Ưu tiên làm thủ tục)'}
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          {extrasTotal > 0 && (
-            <span className="text-sm sm:text-base font-extrabold italic text-vj-red">
-              {formatPrice(extrasTotal)}
-            </span>
-          )}
-          <span className="text-slate-400 text-xl font-bold">›</span>
-        </div>
-      </button>
+      />
 
-      {/* Seat Map Drawer */}
       {activeDrawer === 'seat' && (
         <SeatMapDrawer
           fromCode={fromCode}
           toCode={toCode}
-          passengerName={passengerName}
-          selectedSeat={selectedSeat}
+          passengers={passengers}
+          seatPrice={seatPrice}
           onSelectSeat={onSelectSeat}
           seats={seats}
           seatError={seatError}
@@ -249,122 +285,76 @@ export default function StepServices({
         />
       )}
 
-      {/* Baggage Drawer */}
       {activeDrawer === 'baggage' && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="fixed inset-0 bg-black/45" onClick={() => setActiveDrawer(null)} />
-          <div className="relative z-10 w-full max-w-[440px] bg-white h-full shadow-2xl flex flex-col animate-notice-in">
-            <div className="bg-vj-red text-white px-5 py-3.5 flex items-center justify-between">
-              <div className="w-6" />
-              <h3 className="text-sm font-extrabold uppercase">CHỌN GÓI HÀNH LÝ</h3>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer(null)}
-                className="w-7 h-7 rounded-full hover:bg-white/20 flex items-center justify-center font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
-              {BAGGAGE_OPTIONS.map((opt) => {
-                const active = selectedBaggage.id === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onSelectBaggage(opt)}
-                    className={`w-full text-left rounded-xl p-4 border-2 transition flex items-center justify-between gap-3 ${
-                      active
-                        ? 'border-vj-red bg-red-50/40 shadow-sm'
-                        : 'border-slate-200 hover:border-red-200'
-                    }`}
-                  >
-                    <div>
-                      <div className="text-sm font-extrabold text-slate-900">{opt.label}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">{opt.desc}</div>
-                    </div>
-                    <strong className="text-sm font-extrabold italic text-vj-red shrink-0">
-                      {opt.price > 0 ? formatPrice(opt.price) : 'Miễn phí'}
-                    </strong>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="bg-vj-red text-white px-5 py-3.5 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] text-white/85">Hành lý đã chọn</div>
-                <div className="text-sm font-extrabold italic">
-                  {formatPrice(selectedBaggage.price)}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer(null)}
-                className="rounded-lg bg-gradient-to-b from-[#FFE347] to-[#F9B700] text-vj-dark font-extrabold text-sm px-6 py-2.5 shadow"
-              >
-                Xác nhận
-              </button>
-            </div>
-          </div>
-        </div>
+        <ServiceDrawer {...drawerProps} title="Chọn gói hành lý" note={baggageName} total={baggageTotal}>
+          {(p) =>
+            BAGGAGE_OPTIONS.map((opt) => (
+              <Option
+                key={opt.id}
+                active={p.baggageId === opt.id}
+                title={opt.label}
+                desc={opt.desc}
+                price={baggagePrice(opt.id, fareId) > 0 ? formatPrice(baggagePrice(opt.id, fareId)) : 'Miễn phí'}
+                onClick={() => onUpdatePassenger(p.key, 'baggageId', opt.id)}
+              />
+            ))
+          }
+        </ServiceDrawer>
       )}
 
-      {/* Passenger Extras Drawer */}
-      {activeDrawer === 'extras' && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="fixed inset-0 bg-black/45" onClick={() => setActiveDrawer(null)} />
-          <div className="relative z-10 w-full max-w-[440px] bg-white h-full shadow-2xl flex flex-col animate-notice-in">
-            <div className="bg-vj-red text-white px-5 py-3.5 flex items-center justify-between">
-              <div className="w-6" />
-              <h3 className="text-sm font-extrabold uppercase">DỊCH VỤ THEO HÀNH KHÁCH</h3>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer(null)}
-                className="w-7 h-7 rounded-full hover:bg-white/20 flex items-center justify-center font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
-              {PASSENGER_EXTRAS.map((extra) => {
-                const checked = selectedExtras.includes(extra.id);
-                return (
-                  <button
-                    key={extra.id}
-                    type="button"
-                    onClick={() => onToggleExtra(extra.id)}
-                    className={`w-full text-left rounded-xl p-4 border-2 transition flex items-center justify-between gap-3 ${
-                      checked
-                        ? 'border-vj-red bg-red-50/40 shadow-sm'
-                        : 'border-slate-200 hover:border-red-200'
-                    }`}
-                  >
-                    <div>
-                      <div className="text-sm font-extrabold text-slate-900">{extra.label}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">{extra.desc}</div>
-                    </div>
-                    <strong className="text-sm font-extrabold italic text-vj-red shrink-0">
-                      +{formatPrice(extra.price)}
-                    </strong>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="bg-vj-red text-white px-5 py-3.5 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] text-white/85">Dịch vụ đã chọn</div>
-                <div className="text-sm font-extrabold italic">{formatPrice(extrasTotal)}</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer(null)}
-                className="rounded-lg bg-gradient-to-b from-[#FFE347] to-[#F9B700] text-vj-dark font-extrabold text-sm px-6 py-2.5 shadow"
-              >
-                Xác nhận
-              </button>
-            </div>
-          </div>
-        </div>
+      {(activeDrawer === 'meal' || activeDrawer === 'extras') && (
+        <ServiceDrawer
+          {...drawerProps}
+          title={activeDrawer === 'meal' ? 'Chọn suất ăn' : 'Dịch vụ theo hành khách'}
+          note={(p) => (p.extraIds.filter((id) => isMeal(id) === (activeDrawer === 'meal')).length ? 'Đã chọn' : '')}
+          total={activeDrawer === 'meal' ? mealTotal : otherTotal}
+        >
+          {(p) => (
+            <>
+              {activeDrawer === 'meal' && MEAL_INCLUDED.includes(fareId) && (
+                <p className="text-xs font-semibold text-emerald-700">Hạng vé đã gồm 1 suất ăn cho mỗi khách.</p>
+              )}
+              {(activeDrawer === 'meal' ? meals : others).map((extra) => (
+                <Option
+                  key={extra.id}
+                  active={p.extraIds.includes(extra.id)}
+                  title={extra.label}
+                  desc={extra.desc}
+                  price={`+${formatPrice(extra.price)}`}
+                  onClick={() => toggleExtra(p, extra.id)}
+                />
+              ))}
+            </>
+          )}
+        </ServiceDrawer>
+      )}
+
+      {activeDrawer === 'insurance' && (
+        <ServiceDrawer
+          {...drawerProps}
+          title="Bảo hiểm du lịch"
+          note={(p) => (p.travelSafe ? 'Đã chọn' : 'Không mua')}
+          total={insuranceTotal}
+        >
+          {(p) => (
+            <>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Giấy chứng nhận bảo hiểm được cấp cùng vé máy bay và không thể cấp lại sau chuyến bay.
+              </p>
+              <Option
+                active={p.travelSafe}
+                title="Đồng ý mua Bảo hiểm du lịch"
+                price={formatPrice(INSURANCE_PRICE)}
+                onClick={() => onUpdatePassenger(p.key, 'travelSafe', true)}
+              />
+              <Option
+                active={!p.travelSafe}
+                title="Không, cảm ơn"
+                onClick={() => onUpdatePassenger(p.key, 'travelSafe', false)}
+              />
+            </>
+          )}
+        </ServiceDrawer>
       )}
     </div>
   );

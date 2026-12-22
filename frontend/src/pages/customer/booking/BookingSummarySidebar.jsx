@@ -1,10 +1,11 @@
 import React from 'react';
 import { formatShortDate, formatTime } from '../../../utils/formatters';
+import { fullName } from './passengers';
 
 export default function BookingSummarySidebar({
   step,
-  fullPassengerName,
-  passengerCount,
+  passengers,
+  lines,
   fromAirport,
   toAirport,
   searchParams,
@@ -42,9 +43,9 @@ export default function BookingSummarySidebar({
 
         <div className="p-3.5 space-y-2.5 text-sm">
           <div className="rounded-lg bg-slate-50 border border-slate-100 px-3.5 py-2.5 font-bold text-slate-800 flex items-center justify-between gap-2">
-            <span className="truncate">{fullPassengerName || 'Thông tin hành khách'}</span>
+            <span className="truncate">{fullName(passengers[0]) || 'Thông tin hành khách'}</span>
             <span className="text-xs font-semibold text-slate-500 shrink-0">
-              {passengerCount} khách
+              {passengers.length} khách
             </span>
           </div>
 
@@ -83,6 +84,23 @@ export default function BookingSummarySidebar({
               {selectedFlight ? formatPrice(rawBaseFareVnd ?? baseFareVnd) : '0 VND'}
             </span>
           </div>
+
+          {lines.length > 0 && passengers.length > 1 && (
+            <div className="px-3.5 text-[11px] text-slate-500 space-y-0.5">
+              {passengers.map((p, i) => {
+                const line = lines[i];
+                if (!line) return null;
+                return (
+                  <div key={p.key} className="flex justify-between gap-2">
+                    <span className="truncate">{fullName(p) || p.label}</span>
+                    <span className="shrink-0">
+                      {p.type === 'INFANT' ? 'Đi cùng người lớn' : formatPrice(Number(line.fare))}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {voucherDiscountVnd > 0 && (
             <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 flex items-center justify-between text-xs sm:text-sm">

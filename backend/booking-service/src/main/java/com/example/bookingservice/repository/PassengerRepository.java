@@ -15,7 +15,8 @@ public interface PassengerRepository extends JpaRepository<Passenger, Long> {
     // để trừ vào sức chứa khoang, chống bán quá chỗ (overbooking)
     @Query("SELECT COUNT(p) FROM Passenger p JOIN Booking b ON p.bookingId = b.id " +
             "WHERE b.flightId = :flightId AND p.seatId IS NULL " +
-            "AND b.fareClass IN :fareClasses AND b.status IN :statuses")
+            "AND b.fareClass IN :fareClasses AND b.status IN :statuses " +
+            "AND (p.passengerType IS NULL OR p.passengerType <> 'INFANT')")
     long countUnassignedByFlightAndCabin(@Param("flightId") Long flightId,
                                          @Param("fareClasses") Collection<String> fareClasses,
                                          @Param("statuses") Collection<String> statuses);

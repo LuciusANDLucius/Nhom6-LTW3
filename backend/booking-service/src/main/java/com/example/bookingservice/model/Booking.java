@@ -28,6 +28,7 @@ public class Booking {
 
     private BigDecimal servicesAmount;
 
+
     // Bảng kê giá vé + phí + thuế do SÀN quyết định
     @Column(name = "base_ticket_price")
     private BigDecimal baseTicketPrice;
@@ -137,6 +138,7 @@ public class Booking {
 
     public String getFareClass() { return fareClass; }
     public void setFareClass(String fareClass) { this.fareClass = fareClass; }
+
 
     public BigDecimal getServicesAmount() { return servicesAmount; }
     public void setServicesAmount(BigDecimal servicesAmount) { this.servicesAmount = servicesAmount; }

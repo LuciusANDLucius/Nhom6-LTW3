@@ -14,6 +14,7 @@ spring:
       ddl-auto: update   # tự động tạo hoặc cập nhật bảng từ Entity
     open-in-view: false
   rabbitmq:
+    publisher-confirm-type: simple   # outbox chỉ đánh dấu đã gửi khi RabbitMQ xác nhận
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
@@ -24,3 +25,27 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka/
+
+# Gọi airline-api (qua Eureka) để hãng xác nhận chốt / nhả ghế. Hãng chậm quá 2 giây thì coi như lỗi.
+spring.cloud.openfeign.client.config.airline-api:
+  connect-timeout: 2000
+  read-timeout: 2000
+
+# Khóa đối tác gửi kèm header X-Partner-Key, phải giống airline-api.partner-key bên hãng
+airline:
+  partner-key: ${AIRLINE_PARTNER_KEY:vivuair-partner-dev-key}
+
+# Hãng lỗi liên tục thì mở mạch 30 giây: các lần thanh toán sau báo "hãng tạm thời không phản hồi" ngay, không chờ.
+# Chỉ tính lỗi hạ tầng (mất kết nối, timeout, lỗi 5xx); hãng từ chối ghế (409) là kết quả nghiệp vụ, không tính là lỗi.
+resilience4j:
+  circuitbreaker:
+    instances:
+      airlineSeat:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 4
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 2
+        recordExceptions:
+          - com.example.bookingservice.exception.AirlineUnavailableException

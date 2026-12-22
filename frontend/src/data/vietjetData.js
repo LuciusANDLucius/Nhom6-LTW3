@@ -25,7 +25,7 @@ export const HERO_SLIDES = [
   {
     id: 2,
     title: 'TP. Hồ Chí Minh gọi mời — Vi Vu Air thôi! 1,5 triệu vé chỉ từ 0đ',
-    promoCode: 'HCM0DONG',
+    promoCode: '',
     bgImage: '/images/banner-hcm.png',
   },
   {

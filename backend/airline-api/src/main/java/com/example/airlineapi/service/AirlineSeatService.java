@@ -3,16 +3,23 @@ package com.example.airlineapi.service;
 import com.example.airlineapi.dto.AirlineSeatDTO;
 import com.example.airlineapi.dto.FlightData;
 import com.example.airlineapi.exception.BadRequestException;
+import com.example.airlineapi.exception.ConflictException;
 import com.example.airlineapi.exception.NotFoundException;
 import com.example.airlineapi.messaging.AirlineEventPublisher;
 import com.example.airlineapi.model.AirlineSeatRecord;
 import com.example.airlineapi.model.CheckInRecord;
+import com.example.airlineapi.model.FlightRecord;
 import com.example.airlineapi.repository.AirlineSeatRepository;
 import com.example.airlineapi.repository.CheckInRepository;
+import com.example.airlineapi.repository.FlightRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,17 +41,23 @@ public class AirlineSeatService {
     private final FlightCatalogService catalogService;
     private final AuditLogService audit;
     private final AirlineEventPublisher eventPublisher;
+    private final FlightRepository flightRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public AirlineSeatService(AirlineSeatRepository seatRepository,
                               CheckInRepository checkInRepository,
                               FlightCatalogService catalogService,
                               AuditLogService audit,
-                              AirlineEventPublisher eventPublisher) {
+                              AirlineEventPublisher eventPublisher,
+                              FlightRepository flightRepository) {
         this.seatRepository = seatRepository;
         this.checkInRepository = checkInRepository;
         this.catalogService = catalogService;
         this.audit = audit;
         this.eventPublisher = eventPublisher;
+        this.flightRepository = flightRepository;
     }
 
     @Transactional
@@ -82,7 +95,7 @@ public class AirlineSeatService {
         String normSeat = seatNumber.trim().toUpperCase();
 
         FlightData flight = catalogService.find(flightNumber.trim().toUpperCase(), date);
-        ensureSeatsInitialized(flight.flightId(), flight.flightNumber(), date);
+        lockFlightSeats(flight.flightId(), flight.flightNumber(), date);
 
         AirlineSeatRecord seat = seatRepository.findByFlightIdAndSeatNumber(flight.flightId(), normSeat)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy ghế " + normSeat + " trên chuyến " + flight.flightId()));
@@ -96,8 +109,18 @@ public class AirlineSeatService {
                     + "). Không thể mở bán hoặc khóa đè ghế có khách — hãy đổi ghế cho khách tại quầy Check-in trước.");
         }
 
+        // Ghế đã bán qua sàn (chốt bằng API đối tác) nhưng chưa có hồ sơ check-in: cũng không được khóa / mở bán đè
+        if (seat.getBookingCode() != null && "BOOKED".equals(seat.getStatus()) && !"BOOKED".equals(nextStatus)) {
+            throw new BadRequestException("Ghế " + normSeat + " đã bán cho mã đặt chỗ " + seat.getBookingCode()
+                    + ". Không thể mở bán hoặc khóa đè ghế có khách — cần hủy vé trước.");
+        }
+
         String oldStatus = seat.getStatus();
+        if ("AVAILABLE".equals(oldStatus) && !"AVAILABLE".equals(nextStatus) && occupant == null) {
+            ensureSeatsForUnassigned(flight, date, seat);
+        }
         seat.setStatus(nextStatus);
+        seat.setBookingCode(null);   // nhân viên đổi tay: ghế không còn thuộc đơn nào của sàn
         seat.setUpdatedAt(LocalDateTime.now());
         AirlineSeatRecord saved = seatRepository.save(seat);
 
@@ -114,6 +137,28 @@ public class AirlineSeatService {
         return result;
     }
 
+    // Vé đã bán nhưng chưa chọn ghế vẫn cần 1 ghế trong khoang: không cho khóa / giữ ghế trống cuối cùng dành cho họ
+    private void ensureSeatsForUnassigned(FlightData flight, LocalDate date, AirlineSeatRecord taking) {
+        boolean business = "BUSINESS".equals(taking.getSeatClass());
+        long unassigned = checkInRepository
+                .findByFlightNumberAndFlightDateOrderBySequenceNumberAscIdAsc(flight.flightNumber(), date).stream()
+                .filter(r -> "ACTIVE".equals(r.getTicketStatus()) && r.getSeatNumber() == null && r.occupiesSeat())
+                .filter(r -> business == "business".equalsIgnoreCase(r.getFareClass()))
+                .count();
+        if (unassigned == 0) return;
+        Map<String, CheckInRecord> occupants = loadActiveOccupants(flight.flightNumber(), date);
+        long free = seatRepository.findByFlightId(flight.flightId()).stream()
+                .filter(s -> taking.getSeatClass().equals(s.getSeatClass())
+                        && "AVAILABLE".equals(s.getStatus())
+                        && !occupants.containsKey(s.getSeatNumber()))
+                .count();
+        if (free - 1 < unassigned) {
+            throw new BadRequestException("Không thể lấy ghế " + taking.getSeatNumber() + ": còn " + unassigned
+                    + " vé " + (business ? "thương gia" : "phổ thông") + " đã bán chưa có ghế và chỉ còn "
+                    + free + " ghế trống. Hãy gán ghế hoặc hủy vé cho khách trước.");
+        }
+    }
+
     /**
      * Chọn hoặc tự động gán 1 ghế trống khi làm thủ tục Check-in cho vé chưa có ghế,
      * sau đó chốt BOOKED ở airline_seats và phát sự kiện RabbitMQ sang Sàn (flight-service).
@@ -122,7 +167,7 @@ public class AirlineSeatService {
     public String assignSeatForCheckIn(String flightNumber, LocalDate date,
                                        String requestedSeatNumber, String fareClass, String actor) {
         FlightData flight = catalogService.find(flightNumber.trim().toUpperCase(), date);
-        List<AirlineSeatRecord> seats = ensureSeatsInitialized(flight.flightId(), flight.flightNumber(), date);
+        List<AirlineSeatRecord> seats = lockFlightSeats(flight.flightId(), flight.flightNumber(), date);
         Map<String, CheckInRecord> occupants = loadActiveOccupants(flight.flightNumber(), date);
         syncBookedFromOccupants(seats, occupants);
 
@@ -154,6 +199,7 @@ public class AirlineSeatService {
         }
 
         chosen.setStatus("BOOKED");
+        chosen.setBookingCode(null);   // ghế gán lúc check-in: theo dõi qua hồ sơ check-in, không qua mã đặt chỗ trên ghế
         chosen.setUpdatedAt(LocalDateTime.now());
         AirlineSeatRecord saved = seatRepository.save(chosen);
         eventPublisher.publishSeatStatusUpdated(saved);
@@ -178,7 +224,7 @@ public class AirlineSeatService {
         }
 
         FlightData flight = catalogService.find(flightNumber.trim().toUpperCase(), date);
-        List<AirlineSeatRecord> seats = ensureSeatsInitialized(flight.flightId(), flight.flightNumber(), date);
+        List<AirlineSeatRecord> seats = lockFlightSeats(flight.flightId(), flight.flightNumber(), date);
         Map<String, CheckInRecord> occupants = loadActiveOccupants(flight.flightNumber(), date);
         syncBookedFromOccupants(seats, occupants);
 
@@ -199,6 +245,7 @@ public class AirlineSeatService {
 
         LocalDateTime now = LocalDateTime.now();
         target.setStatus("BOOKED");
+        target.setBookingCode(null);
         target.setUpdatedAt(now);
         AirlineSeatRecord savedNew = seatRepository.save(target);
         eventPublisher.publishSeatStatusUpdated(savedNew);
@@ -210,6 +257,7 @@ public class AirlineSeatService {
                     .ifPresent(oldRec -> {
                         if ("BOOKED".equals(oldRec.getStatus())) {
                             oldRec.setStatus("AVAILABLE");
+                            oldRec.setBookingCode(null);   // tránh mã cũ còn dính: hủy vé sau này nhả nhầm ghế người khác
                             oldRec.setUpdatedAt(now);
                             AirlineSeatRecord savedOld = seatRepository.save(oldRec);
                             eventPublisher.publishSeatStatusUpdated(savedOld);
@@ -219,60 +267,153 @@ public class AirlineSeatService {
         return normNew;
     }
 
-    /** Đồng bộ trạng thái ghế trong airline_seats khi nhận sự kiện vé thanh toán/hủy từ booking-service. */
+    /**
+     * API đối tác (sàn bán vé) xin CHỐT ghế khi khách thanh toán. Hãng là bên quyết định cuối cùng:
+     * - Khóa dòng các ghế (FOR UPDATE) để hai đơn chốt cùng ghế cùng lúc chỉ một đơn thắng.
+     * - Ghế AVAILABLE (hoặc HELD — sàn đang giữ tạm cho khách) -> BOOKED cho mã đặt chỗ này.
+     * - Ghế đã BOOKED cho chính mã đặt chỗ này: coi như thành công (gọi lại nhiều lần vẫn cùng kết quả).
+     * - Có bất kỳ ghế nào đã bán cho mã khác hoặc bị hãng khóa (BLOCKED): từ chối CẢ đơn (409), không đổi ghế nào.
+     */
     @Transactional
-    @SuppressWarnings("unchecked")
-    public void syncFromBookingEvent(Map<String, Object> event) {
-        String action = str(event.get("action"));
-        String bookingCode = str(event.get("bookingCode"));
-        if (action == null || bookingCode == null) {
-            return;
+    public List<AirlineSeatDTO> confirmTicket(String flightId, String bookingCode, List<String> seatNumbers) {
+        String code = requireText(bookingCode, "mã đặt chỗ (bookingCode)").toUpperCase();
+        if (seatNumbers == null || seatNumbers.isEmpty()) {
+            throw new BadRequestException("Cần ít nhất 1 số ghế để chốt");
         }
-        if ("TICKET_CANCELLED".equalsIgnoreCase(action)) {
-            List<CheckInRecord> records = checkInRepository.findByBookingCodeOrderByIdAsc(bookingCode.toUpperCase());
-            for (CheckInRecord r : records) {
-                if (r.getFlightId() != null && r.getSeatNumber() != null) {
-                    seatRepository.findByFlightIdAndSeatNumber(r.getFlightId(), r.getSeatNumber().toUpperCase())
-                            .ifPresent(seat -> {
-                                if ("BOOKED".equals(seat.getStatus())) {
-                                    seat.setStatus("AVAILABLE");
-                                    seat.setUpdatedAt(LocalDateTime.now());
-                                    seatRepository.save(seat);
-                                }
-                            });
-                }
+        Set<String> wanted = new LinkedHashSet<>();
+        for (String s : seatNumbers) {
+            wanted.add(requireText(s, "số ghế").toUpperCase());
+        }
+        if (wanted.size() != seatNumbers.size()) {
+            throw new BadRequestException("Danh sách ghế bị trùng");
+        }
+
+        FlightRecord flight = requireSellableFlight(flightId);
+        ensureSeatsInitialized(flight.getFlightId(), flight.getFlightNumber(), flight.getFlightDate());
+        List<AirlineSeatRecord> seats = lockedFresh(() -> seatRepository.lockSeats(flight.getFlightId(), wanted));
+        if (seats.size() != wanted.size()) {
+            Set<String> found = new HashSet<>();
+            seats.forEach(s -> found.add(s.getSeatNumber()));
+            List<String> missing = wanted.stream().filter(n -> !found.contains(n)).toList();
+            throw new BadRequestException("Không có ghế " + String.join(", ", missing) + " trên chuyến " + flight.getFlightId());
+        }
+
+        List<String> unavailable = new ArrayList<>();
+        for (AirlineSeatRecord seat : seats) {
+            boolean mine = "BOOKED".equals(seat.getStatus()) && code.equals(seat.getBookingCode());
+            boolean free = "AVAILABLE".equals(seat.getStatus()) || "HELD".equals(seat.getStatus());
+            if (!mine && !free) {
+                unavailable.add(seat.getSeatNumber());
             }
-            return;
+        }
+        if (!unavailable.isEmpty()) {
+            throw new ConflictException("Ghế " + String.join(", ", unavailable)
+                    + " không còn trống trên hệ thống hãng (đã bán hoặc bị hãng khóa)");
         }
 
-        String flightNumber = str(event.get("flightNumber"));
-        String depTimeStr = str(event.get("departureTime"));
-        Object rawPassengers = event.get("passengers");
-        if (flightNumber == null || depTimeStr == null || !(rawPassengers instanceof List<?> passengerList)) {
+        LocalDateTime now = LocalDateTime.now();
+        List<AirlineSeatRecord> changed = new ArrayList<>();
+        for (AirlineSeatRecord seat : seats) {
+            if ("BOOKED".equals(seat.getStatus())) continue;   // đã chốt cho chính đơn này từ lần gọi trước
+            seat.setStatus("BOOKED");
+            seat.setBookingCode(code);
+            seat.setUpdatedAt(now);
+            changed.add(seatRepository.save(seat));
+        }
+        if (!changed.isEmpty()) {
+            audit.record("partner", "PARTNER_CONFIRM_SEATS", flight.getFlightId() + "/" + code,
+                    "Chốt ghế " + changed.stream().map(AirlineSeatRecord::getSeatNumber).toList() + " cho mã " + code);
+        }
+        publishSeatsAfterCommit(changed);
+        return seats.stream().map(s -> AirlineSeatDTO.from(s, null)).toList();
+    }
+
+    /**
+     * API đối tác nhả ghế khi khách hủy vé / đổi sang chuyến khác: các ghế BOOKED của mã đặt chỗ -> AVAILABLE.
+     * Không còn ghế nào của mã này thì coi như đã nhả (gọi lại nhiều lần vẫn cùng kết quả).
+     */
+    @Transactional
+    public int releaseTicket(String flightId, String bookingCode) {
+        String code = requireText(bookingCode, "mã đặt chỗ (bookingCode)").toUpperCase();
+        String fid = requireText(flightId, "mã chuyến (flightId)");
+        List<AirlineSeatRecord> seats = new ArrayList<>(seatRepository.findByFlightIdAndBookingCode(fid, code).stream()
+                .filter(s -> "BOOKED".equals(s.getStatus()))
+                .toList());
+        // Ghế được gán lúc làm thủ tục check-in (không gắn mã đặt chỗ trên ghế): tìm qua hồ sơ check-in của mã này
+        for (CheckInRecord r : checkInRepository.findByBookingCodeOrderByIdAsc(code)) {
+            if (!fid.equals(r.getFlightId()) || r.getSeatNumber() == null) continue;
+            seatRepository.findByFlightIdAndSeatNumber(fid, r.getSeatNumber().toUpperCase())
+                    .filter(s -> "BOOKED".equals(s.getStatus()) && s.getBookingCode() == null)
+                    .ifPresent(seats::add);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<AirlineSeatRecord> changed = new ArrayList<>();
+        for (AirlineSeatRecord seat : seats) {
+            seat.setStatus("AVAILABLE");
+            seat.setBookingCode(null);
+            seat.setUpdatedAt(now);
+            changed.add(seatRepository.save(seat));
+        }
+        if (!changed.isEmpty()) {
+            audit.record("partner", "PARTNER_RELEASE_SEATS", fid + "/" + code,
+                    "Nhả ghế " + changed.stream().map(AirlineSeatRecord::getSeatNumber).toList() + " của mã " + code);
+        }
+        publishSeatsAfterCommit(changed);
+        return changed.size();
+    }
+
+    private FlightRecord requireSellableFlight(String flightId) {
+        String fid = requireText(flightId, "mã chuyến (flightId)");
+        FlightRecord flight = flightRepository.findByFlightId(fid)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy chuyến bay " + fid + " trên hệ thống hãng"));
+        if ("CANCELLED".equalsIgnoreCase(flight.getStatus())) {
+            throw new ConflictException("Chuyến bay " + fid + " đã bị hãng hủy");
+        }
+        if (flight.isFlightClosed()) {
+            throw new ConflictException("Chuyến bay " + fid + " đã chốt chuyến");
+        }
+        if (flight.getDepartureTime() != null && !flight.getDepartureTime().isAfter(LocalDateTime.now())) {
+            throw new ConflictException("Chuyến bay " + fid + " đã khởi hành");
+        }
+        return flight;
+    }
+
+    // Báo sang sàn (flight.seat.updated) chỉ SAU KHI đã lưu thành công, tránh gửi thay đổi bị rollback
+    private void publishSeatsAfterCommit(List<AirlineSeatRecord> seats) {
+        if (seats.isEmpty()) return;
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            seats.forEach(eventPublisher::publishSeatStatusUpdated);
             return;
         }
-        LocalDate flightDate = LocalDateTime.parse(depTimeStr).toLocalDate();
-        String normNum = flightNumber.toUpperCase();
-        String flightId = str(event.get("flightId"));
-        if (flightId == null) {
-            flightId = normNum + "-" + flightDate;
-        }
-        // Khởi tạo đủ 60 ghế trước khi đánh dấu BOOKED (tránh mất trạng thái khi chuyến chưa từng mở sơ đồ ghế)
-        ensureSeatsInitialized(flightId, normNum, flightDate);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                seats.forEach(eventPublisher::publishSeatStatusUpdated);
+            }
+        });
+    }
 
-        for (Object item : passengerList) {
-            if (!(item instanceof Map<?, ?> rawMap)) continue;
-            Map<String, Object> p = (Map<String, Object>) rawMap;
-            String seatNum = str(p.get("seatNumber"));
-            if (seatNum == null) continue;
-            String normSeat = seatNum.toUpperCase();
-            seatRepository.findByFlightIdAndSeatNumber(flightId, normSeat).ifPresent(seat -> {
-                seat.setStatus("BOOKED");
-                seat.setUpdatedAt(LocalDateTime.now());
-                seatRepository.save(seat);
-            });
+    private static String requireText(String value, String label) {
+        if (value == null || value.isBlank()) {
+            throw new BadRequestException("Thiếu " + label);
         }
-        log.debug("Đã đồng bộ ghế sang airline_seats cho sự kiện {} ({})", action, flightId);
+        return value.trim();
+    }
+
+    // Tạo đủ ghế nếu chưa có rồi KHÓA toàn bộ ghế của chuyến (FOR UPDATE) trong transaction hiện tại.
+    private List<AirlineSeatRecord> lockFlightSeats(String flightId, String flightNumber, LocalDate date) {
+        ensureSeatsInitialized(flightId, flightNumber, date);
+        return lockedFresh(() -> seatRepository.lockAllByFlightId(flightId));
+    }
+
+    // Câu FOR UPDATE có chờ khóa, nhưng nếu ghế đã được nạp từ trước trong transaction thì Hibernate trả lại bản cũ
+    // trong bộ nhớ đệm (đơn đến sau vẫn thấy ghế "còn trống" -> bán trùng). Phải xóa bộ nhớ đệm TRƯỚC khi khóa để
+    // dùng đúng kết quả của câu FOR UPDATE (refresh sau đó không được: MySQL REPEATABLE READ đọc lại ảnh chụp cũ).
+    // Thực thể khác đã nạp trong transaction bị tách ra; lệnh save() sau đó của nơi gọi vẫn ghi được (merge).
+    private List<AirlineSeatRecord> lockedFresh(java.util.function.Supplier<List<AirlineSeatRecord>> lockQuery) {
+        entityManager.flush();
+        entityManager.clear();
+        return lockQuery.get();
     }
 
     private List<AirlineSeatRecord> ensureSeatsInitialized(String flightId, String flightNumber, LocalDate date) {
@@ -333,11 +474,5 @@ public class AirlineSeatService {
         if (num == null) return 999;
         String digits = num.replaceAll("[^0-9]", "");
         return digits.isEmpty() ? 999 : Integer.parseInt(digits);
-    }
-
-    private static String str(Object value) {
-        if (value == null) return null;
-        String s = value.toString().trim();
-        return s.isEmpty() ? null : s;
     }
 }

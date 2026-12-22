@@ -1,6 +1,7 @@
 package com.example.bookingservice.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 // Bảng kê minh bạch giá vé do SÀN quyết định: Giá vé sàn + Phí dịch vụ/quản trị + Phí sân bay + Thuế VAT + Dịch vụ thêm
 public record PriceBreakdown(
@@ -15,5 +16,10 @@ public record PriceBreakdown(
         BigDecimal vatRate,            // % thuế VAT
         BigDecimal taxAmount,          // Tiền thuế VAT
         BigDecimal servicesAmount,     // Dịch vụ bổ sung (hành lý, suất ăn, chọn ghế...)
-        BigDecimal totalPrice) {
+        BigDecimal totalPrice,
+        List<Line> lines) {            // bảng kê theo từng hành khách, đúng thứ tự gửi lên
+
+    public record Line(String type, BigDecimal fare, BigDecimal serviceFee, BigDecimal airportFee,
+                       BigDecimal baggage, BigDecimal extras, BigDecimal insurance, BigDecimal seat) {
+    }
 }
