@@ -1,0 +1,7 @@
+﻿aircraft_code,maintenance_type,start_time,end_time,note,created_by
+VN-A608,C_CHECK,2026-12-20T00:00:00,2026-12-28T23:59:00,Đại tu C-Check toàn diện khung thân & động cơ tại Hangar Nội Bài,admin@vivuair.vn
+VN-A601,A_CHECK,2026-12-27T22:30:00,2026-12-28T04:30:00,Bảo dưỡng định kỳ A-Check ca đêm (kiểm tra hệ thống thủy lực & càng đáp),operator@vivuair.vn
+VN-A603,A_CHECK,2027-01-05T21:00:00,2027-01-06T04:30:00,Bảo dưỡng A-Check tại căn cứ Đà Nẵng (DAD),operator@vivuair.vn
+VN-A605,A_CHECK,2027-01-14T22:00:00,2027-01-15T05:00:00,Kiểm tra định kỳ thiết bị điện tử buồng lái (Avionics) tại SGN,admin@vivuair.vn
+VN-A607,AOG_REPAIR,2027-01-19T06:00:00,2027-01-19T22:00:00,Thay cảm biến áp suất lốp chính & hiệu chuẩn tại Cam Ranh (ngày tàu nghỉ bay),admin@vivuair.vn
+VN-A606,A_CHECK,2027-01-26T00:30:00,2027-01-26T05:30:00,Bảo dưỡng định kỳ thân rộng B787-9 trước đợt tăng cường cao điểm Tết,admin@vivuair.vn

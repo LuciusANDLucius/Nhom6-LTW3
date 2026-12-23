@@ -160,6 +160,20 @@ public class CheckInService {
             rec.setPassengerType(str(p.get("passengerType")));
             rec.setGuardianName(str(p.get("guardianName")));
             rec.setPurchasedBaggageKg(p.get("baggageKg") instanceof Number kg ? kg.intValue() : 0);
+            String syncSsr = str(p.get("specialServiceCode"));
+            if (syncSsr != null && CheckInRecord.VALID_SSR.contains(syncSsr.toUpperCase())) {
+                rec.setSpecialServiceCode(syncSsr.toUpperCase());
+            }
+            String syncSsrNote = str(p.get("specialServiceNote"));
+            if (syncSsrNote != null) {
+                rec.setSpecialServiceNote(syncSsrNote);
+            }
+            if (p.get("extraSeatCount") instanceof Number exst) {
+                rec.setExtraSeatCount(exst.intValue());
+            }
+            if (p.get("petCount") instanceof Number pet) {
+                rec.setPetCount(pet.intValue());
+            }
             // Gói mua thêm tính theo tổng kg, nên lấy mức cao hơn giữa gói mua và mức kèm hạng vé
             rec.setBaggageAllowanceKg(rec.occupiesSeat() ? Math.max(allowance, rec.getPurchasedBaggageKg()) : 0);
             rec.setTicketStatus("ACTIVE");
@@ -569,20 +583,31 @@ public class CheckInService {
                                 String requestedSeatNumber, String channel, String actor) {
         validateBaggage(baggageCount, requestedWeightKg);
         requireGuardianCheckedIn(rec);
+        String ssr = (rawSsr != null && !rawSsr.isBlank())
+                ? normalizeSsr(rawSsr)
+                : normalizeSsr(rec.getSpecialServiceCode());
+
         if (!rec.occupiesSeat()) {
             if (baggageCount > 0) {
                 throw new BadRequestException("Em bé không có tiêu chuẩn hành lý ký gửi");
             }
-        } else if (rec.getSeatNumber() == null || rec.getSeatNumber().isBlank()) {
-            String assigned = seatService.assignSeatForCheckIn(
-                    rec.getFlightNumber(), rec.getFlightDate(), requestedSeatNumber, rec.getFareClass(), actor);
-            rec.setSeatNumber(assigned);
-        } else if ("COUNTER".equals(channel) && requestedSeatNumber != null && !requestedSeatNumber.isBlank()
-                && !requestedSeatNumber.trim().equalsIgnoreCase(rec.getSeatNumber())) {
-            String reassigned = seatService.reassignSeatAtCounter(
-                    rec.getFlightNumber(), rec.getFlightDate(), rec.getSeatNumber(),
-                    requestedSeatNumber, rec.getFareClass(), actor);
-            rec.setSeatNumber(reassigned);
+        } else {
+            if (requestedSeatNumber != null && !requestedSeatNumber.isBlank()
+                    && isRestrictedFromExitRow(rec, ssr) && isExitRowSeat(requestedSeatNumber)) {
+                throw new BadRequestException("Ghế " + requestedSeatNumber.trim().toUpperCase()
+                        + " thuộc hàng cửa thoát hiểm — không gán cho Trẻ em hoặc Khách có dịch vụ đặc biệt/thú cưng!");
+            }
+            if (rec.getSeatNumber() == null || rec.getSeatNumber().isBlank()) {
+                String assigned = seatService.assignSeatForCheckIn(
+                        rec.getFlightNumber(), rec.getFlightDate(), requestedSeatNumber, rec.getFareClass(), actor);
+                rec.setSeatNumber(assigned);
+            } else if ("COUNTER".equals(channel) && requestedSeatNumber != null && !requestedSeatNumber.isBlank()
+                    && !requestedSeatNumber.trim().equalsIgnoreCase(rec.getSeatNumber())) {
+                String reassigned = seatService.reassignSeatAtCounter(
+                        rec.getFlightNumber(), rec.getFlightDate(), rec.getSeatNumber(),
+                        requestedSeatNumber, rec.getFareClass(), actor);
+                rec.setSeatNumber(reassigned);
+            }
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -606,8 +631,6 @@ public class CheckInService {
         double excessKg = Math.max(0.0, weightKg - allowanceKg);
         long excessFee = (long) Math.ceil(excessKg) * EXCESS_BAGGAGE_RATE_VND_PER_KG;
         String bagTag = baggageCount > 0 ? String.format("BG-%s-%03d", rec.getFlightNumber(), seq) : null;
-
-        String ssr = normalizeSsr(rawSsr);
 
         rec.setDepartureTime(effectiveDep);
         rec.setGate(gate);
@@ -752,11 +775,23 @@ public class CheckInService {
         };
     }
 
+    private boolean isRestrictedFromExitRow(CheckInRecord rec, String ssr) {
+        return !"ADULT".equalsIgnoreCase(rec.getPassengerType())
+                || (ssr != null && !"NONE".equalsIgnoreCase(ssr))
+                || rec.getPetCount() > 0;
+    }
+
+    private boolean isExitRowSeat(String seatNumber) {
+        if (seatNumber == null) return false;
+        String digits = seatNumber.replaceAll("[^0-9]", "");
+        return !digits.isEmpty() && Integer.parseInt(digits) == 5;
+    }
+
     private String normalizeSsr(String raw) {
         if (raw == null || raw.isBlank()) return "NONE";
         String norm = raw.trim().toUpperCase();
         if (!CheckInRecord.VALID_SSR.contains(norm)) {
-            throw new BadRequestException("Mã dịch vụ đặc biệt (SSR) chỉ chấp nhận: NONE, WCHR, UMNR hoặc PREG");
+            throw new BadRequestException("Mã dịch vụ đặc biệt (SSR) không hợp lệ: " + raw);
         }
         return norm;
     }

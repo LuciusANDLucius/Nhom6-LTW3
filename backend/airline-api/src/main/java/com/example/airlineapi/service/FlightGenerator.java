@@ -40,10 +40,12 @@ public class FlightGenerator {
     private static final List<AircraftSpec> FLEET = List.of(
             new AircraftSpec("VN-A601", "Airbus A321neo", "SGN"),
             new AircraftSpec("VN-A602", "Airbus A321neo", "HAN"),
-            new AircraftSpec("VN-A603", "Airbus A320neo", "SGN"),
-            new AircraftSpec("VN-A604", "Airbus A320neo", "HAN"),
+            new AircraftSpec("VN-A603", "Airbus A320neo", "DAD"),
+            new AircraftSpec("VN-A604", "Airbus A320neo", "SGN"),
             new AircraftSpec("VN-A605", "Airbus A320", "SGN"),
-            new AircraftSpec("VN-A606", "Boeing 787-9", "SGN")
+            new AircraftSpec("VN-A606", "Boeing 787-9", "SGN"),
+            new AircraftSpec("VN-A607", "Airbus A320", "CXR"),
+            new AircraftSpec("VN-A608", "Airbus A321", "HAN")
     );
 
     // Chặng hằng ngày khép kín cho 6 máy bay (tổng 32 chặng/ngày)

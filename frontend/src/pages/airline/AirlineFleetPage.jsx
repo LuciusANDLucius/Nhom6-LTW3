@@ -101,10 +101,14 @@ function AircraftFormModal({ initial, saving, onSave, onClose }) {
           <div>
             <label className="occ-label">Căn cứ</label>
             <select value={form.homeBase} onChange={set('homeBase')} className="occ-input w-full">
-              <option value="SGN">SGN · Tân Sơn Nhất</option>
-              <option value="HAN">HAN · Nội Bài</option>
+              <option value="SGN">SGN · Tân Sơn Nhất (TP.HCM)</option>
+              <option value="HAN">HAN · Nội Bài (Hà Nội)</option>
               <option value="DAD">DAD · Đà Nẵng</option>
               <option value="PQC">PQC · Phú Quốc</option>
+              <option value="CXR">CXR · Cam Ranh (Nha Trang)</option>
+              <option value="DLI">DLI · Liên Khương (Đà Lạt)</option>
+              <option value="HPH">HPH · Cát Bi (Hải Phòng)</option>
+              <option value="VCA">VCA · Cần Thơ</option>
             </select>
           </div>
         </div>
@@ -438,7 +442,7 @@ export default function AirlineFleetPage({
               <input
                 type="date"
                 value={date}
-                max="2027-02-10"
+                max="2027-02-11"
                 onChange={(e) => setDate(e.target.value)}
                 className="border-x border-slate-100 px-2.5 py-1.5 font-mono text-xs focus:outline-none"
               />
@@ -477,8 +481,8 @@ export default function AirlineFleetPage({
         </div>
       </div>
 
-      {/* Dải chọn nhanh 6 tàu bay tối giản */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Dải chọn nhanh đội tàu bay tối giản */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {fleet.map((a) => {
           const active = a.aircraftCode === selectedCode;
           const acStatus = a.status || 'ACTIVE';

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 
 /**
- * Trang riêng "Dịch vụ đặc biệt" nền mây trời, trình bày đầy đủ quy định hỗ trợ hành khách
+ * Trang riêng "Dịch vụ đặc biệt" nền mây trời, trình bày đầy đủ 11 quy định hỗ trợ hành khách của Vi Vu Air.
  */
 export default function SpecialServicesPage({ onClose }) {
   useEffect(() => {
@@ -41,11 +41,7 @@ export default function SpecialServicesPage({ onClose }) {
               <span>Trang chủ</span>
             </button>
             <button type="button" onClick={onClose} className="flex items-center focus:outline-none">
-              <img
-                src="/images/logo-vivuair.png"
-                alt="Vi Vu Air"
-                className="h-7 w-auto object-contain"
-              />
+              <img src="/images/logo-vivuair.png" alt="Vi Vu Air" className="h-7 w-auto object-contain" />
             </button>
           </div>
           <span className="text-xs font-semibold text-white/90 hidden sm:inline">
@@ -58,211 +54,138 @@ export default function SpecialServicesPage({ onClose }) {
       <main className="max-w-[1040px] mx-auto px-4 sm:px-6 py-7 pb-16">
         <article className="rounded-2xl bg-white/95 backdrop-blur-xs shadow-[0_14px_44px_rgba(15,23,42,0.1)] border border-white px-6 sm:px-12 py-8 sm:py-10 text-[13.5px] sm:text-[14px] text-slate-700 leading-relaxed space-y-6">
           <div className="border-b border-slate-100 pb-4">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-vj-red tracking-tight">
-              Dịch vụ đặc biệt
-            </h1>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-vj-red tracking-tight">Dịch vụ đặc biệt</h1>
             <p className="mt-1.5 text-xs sm:text-[13px] italic text-slate-500">
-              Thời gian áp dụng: Từ ngày 01/01/2026
+              Quy định áp dụng cho các chuyến bay nội địa &amp; quốc tế của Vi Vu Air (tích hợp kiểm tra tự động khi đặt vé)
             </p>
           </div>
 
-          {/* Mục 1 */}
-          <section className="space-y-3">
-            <h2 className="font-extrabold text-slate-900">
-              1. Dịch vụ cho khách cần hỗ trợ xe lăn:
-            </h2>
-
-            <div className="space-y-2">
-              <p className="font-bold text-slate-900">
-                a. Là dịch vụ trợ giúp cho hành khách khuyết tật hoặc hành khách có thể trạng yếu,
-                không thể tự đi lại bình thường, cần trợ giúp xe lăn khi sử dụng dịch vụ hàng
-                không. Khách cần sự hỗ trợ xe lăn được chia làm 3 loại sau:
-              </p>
-              <ul className="list-disc pl-6 space-y-1.5">
-                <li>
-                  <strong className="text-slate-900">
-                    Khách cần hỗ trợ trên sân đỗ (Wheelchair Ramp - WCHR):
-                  </strong>{' '}
-                  Là hành khách cần sự hỗ trợ di chuyển dưới mặt đất (bao gồm trong nhà ga, trên
-                  sân đỗ). Khách có khả năng tự di chuyển lên, xuống tàu bay và trong khoang hành
-                  khách của tàu bay.
-                </li>
-                <li>
-                  <strong className="text-slate-900">
-                    Khách cần hỗ trợ lên xuống tàu bay (Wheelchair Step - WCHS):
-                  </strong>{' '}
-                  Là hành khách cần sự hỗ trợ di chuyển dưới mặt đất (trong nhà ga, trên sân đỗ),
-                  di chuyển lên xuống tàu bay. Khách có khả năng tự di chuyển trong khoang hành
-                  khách của tàu bay.
-                </li>
-                <li>
-                  <strong className="text-slate-900">
-                    Khách cần hỗ trợ trên tàu bay (Wheelchair Cabin - WCHC):
-                  </strong>{' '}
-                  Là hành khách cần sự hỗ trợ di chuyển dưới mặt đất (trong nhà ga, trên sân đỗ),
-                  di chuyển lên xuống tàu bay và di chuyển trong khoang hành khách của tàu bay.
-                  Khách không có khả năng tự di chuyển ở mọi vị trí.
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <p className="font-bold text-slate-900">b. Điều kiện chấp nhận vận chuyển:</p>
-              <ul className="list-disc pl-6 space-y-1.5">
-                <li>
-                  Khách cần phải đặt dịch vụ xe lăn trước 24 tiếng so với giờ khởi hành dự kiến qua
-                  Phòng vé và Trung tâm phục vụ khách hàng của Vi Vu Air.
-                </li>
-                <li>
-                  Hành khách đủ sức khỏe thực hiện hành trình. Trường hợp khách là người bị bệnh,
-                  phải hoàn tất các thủ tục đảm bảo đủ sức khỏe thực hiện hành trình (khách phải
-                  xác nhận sức khỏe trước chuyến bay).
-                </li>
-                <li>
-                  Số lượng khách tối đa trên mỗi chuyến bay: Giới hạn tùy theo loại dịch vụ xe lăn
-                  khách yêu cầu.
-                </li>
-                <li>
-                  Khách cần hỗ trợ lên xuống tàu bay: được yêu cầu phải có người từ 18 tuổi trở
-                  lên, đầy đủ sức khỏe đi cùng để hỗ trợ khách lên/xuống cầu thang (tại các sân
-                  bay không có thiết bị xe nâng) và trong khoang máy bay; Mỗi hành khách đi cùng
-                  với 01 khách cần hỗ trợ lên xuống tàu bay.
-                </li>
-                <li>
-                  Khách cần hỗ trợ trên tàu bay: Chúng tôi chỉ chấp nhận chuyên chở đối với hành
-                  khách chấp nhận việc không có thiết bị hỗ trợ trên khoang tàu bay và thỏa mãn
-                  các điều kiện như khách cần hỗ trợ lên xuống tàu bay.
-                </li>
-              </ul>
-            </div>
+          {/* 1. Xe lăn */}
+          <section className="space-y-2.5">
+            <h2 className="font-extrabold text-slate-900">1. Dịch vụ cho khách cần hỗ trợ xe lăn (WCHR / WCHS / WCHC):</h2>
+            <p className="font-semibold text-slate-800">a. Phân loại 3 mức độ hỗ trợ xe lăn:</p>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li>
+                <strong>Khách cần hỗ trợ trên sân đỗ (Wheelchair Ramp - WCHR):</strong> Hỗ trợ di chuyển dưới mặt đất (nhà ga, sân đỗ); tự đi lại lên xuống cầu thang và trong khoang tàu bay.
+              </li>
+              <li>
+                <strong>Khách cần hỗ trợ lên xuống tàu bay (Wheelchair Step - WCHS):</strong> Hỗ trợ dưới mặt đất và lên xuống tàu bay; tự di chuyển được trong khoang hành khách.
+              </li>
+              <li>
+                <strong>Khách cần hỗ trợ trên tàu bay (Wheelchair Cabin - WCHC):</strong> Hỗ trợ dưới mặt đất, lên xuống tàu bay và di chuyển trong khoang hành khách.
+              </li>
+            </ul>
+            <p className="font-semibold text-slate-800 pt-1">b. Điều kiện chấp nhận vận chuyển:</p>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li>Đặt dịch vụ xe lăn trước ít nhất <strong>24 tiếng</strong> so với giờ khởi hành dự kiến.</li>
+              <li>Số lượng giới hạn tối đa theo chuyến bay (tối đa 04 khách hỗ trợ xe lăn/chuyến; không ngồi hàng cửa thoát hiểm).</li>
+              <li>
+                Khách <strong>WCHS</strong> và <strong>WCHC</strong> bắt buộc có <strong>01 người lớn ≥ 18 tuổi khỏe mạnh đi cùng</strong> cho mỗi hành khách (tỷ lệ 1:1); riêng WCHC cần xác nhận chấp nhận không có thiết bị nâng trên khoang.
+              </li>
+            </ul>
           </section>
 
-          {/* Mục 2 */}
+          {/* 2. Khiếm thị */}
           <section className="space-y-2">
-            <h2 className="font-extrabold text-slate-900">
-              2. Hành khách khiếm thị (BLND) &amp; khiếm thính (DEAF):
-            </h2>
+            <h2 className="font-extrabold text-slate-900">2. Dịch vụ cho khách khiếm thị (Blind - BLND):</h2>
             <ul className="list-disc pl-6 space-y-1.5">
               <li>
-                Khách cần thông báo yêu cầu hỗ trợ trước ít nhất 24 tiếng so với giờ khởi hành qua
-                tổng đài 1900 1886 hoặc phòng vé chính thức.
+                <strong>Có người đi cùng:</strong> Người đi cùng phải từ 18 tuổi trở lên, đủ sức khỏe và khả năng thị giác. Mỗi người đi cùng kèm tối đa <strong>02 hành khách khiếm thị</strong>.
               </li>
               <li>
-                Người đi cùng (nếu có yêu cầu) phải từ 18 tuổi trở lên; không phải là khách có yêu
-                cầu dịch vụ đặc biệt như WCH, BLND, DEAF hoặc đối tượng cần xác nhận sức khỏe
-                trước chuyến bay.
+                <strong>Không có người đi cùng:</strong> Bắt buộc đặt trước <strong>24 tiếng</strong>, tự ăn uống/tự phục vụ suốt chuyến bay và có người hỗ trợ tại sân bay đi &amp; đến.
+              </li>
+              <li>Chó dẫn đường hỗ trợ được miễn phí vận chuyển trên khoang khách và nằm dưới sàn trước chân chủ nhân.</li>
+            </ul>
+          </section>
+
+          {/* 3. Khiếm thính */}
+          <section className="space-y-2">
+            <h2 className="font-extrabold text-slate-900">3. Dịch vụ cho khách khiếm thính (Deaf - DEAF):</h2>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li>
+                <strong>Có người đi cùng:</strong> Người đi cùng phải từ 18 tuổi trở lên, đủ sức khỏe và khả năng thính giác hỗ trợ.
+              </li>
+              <li>
+                <strong>Không có người đi cùng:</strong> Đặt trước ít nhất <strong>24 tiếng</strong> và tự ăn uống, tự phục vụ bản thân suốt hành trình.
               </li>
             </ul>
           </section>
 
-          {/* Mục 3 */}
-          <section className="space-y-3">
+          {/* 4. Mua thêm ghế */}
+          <section className="space-y-2">
+            <h2 className="font-extrabold text-slate-900">4. Khách mua thêm ghế (Extra Seat - EXST):</h2>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li>Áp dụng cho hành khách cần 2 ghế cạnh nhau hoặc đặt lồng thú cưng lên ghế kế bên.</li>
+              <li>Mức phí áp dụng bằng giá 01 suất vé tại thời điểm đặt dịch vụ.</li>
+            </ul>
+          </section>
+
+          {/* 5. Phụ nữ mang thai */}
+          <section className="space-y-2">
+            <h2 className="font-extrabold text-slate-900">5. Khách là phụ nữ có thai (Pregnant - PREG):</h2>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li><strong>Đến đủ 27 tuần:</strong> Cung cấp giấy tờ khám thai xác định số tuần thai và ký Giấy thỏa thuận trách nhiệm.</li>
+              <li><strong>Trên 27 tuần đến 32 tuần:</strong> Xuất trình sổ/giấy khám thai bác sĩ chuyên khoa xác nhận sức khỏe mẹ &amp; thai nhi bình thường, lần khám gần nhất <strong>không quá 07 ngày</strong> so với ngày khởi hành thực tế.</li>
+              <li><strong>Trên 32 tuần:</strong> Vi Vu Air <strong>từ chối vận chuyển</strong> để đảm bảo an toàn.</li>
+              <li>Trường hợp mang song thai, thụ tinh nhân tạo hoặc tình trạng bất thường cần làm thủ tục xác nhận sức khỏe trước chuyến bay (MEDA).</li>
+            </ul>
+          </section>
+
+          {/* 6. Xác nhận sức khỏe */}
+          <section className="space-y-2">
+            <h2 className="font-extrabold text-slate-900">6. Khách phải xác nhận sức khỏe trước chuyến bay (MEDA):</h2>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li>Áp dụng với khách có bệnh lý tim phổi, tai/xoang, mới phẫu thuật, gãy xương mới bó bột, suy giảm tự phục vụ hoặc bệnh lý cần theo dõi.</li>
+              <li>Giấy xác nhận sức khỏe của cơ sở y tế hợp lệ không quá <strong>07 ngày</strong> so với ngày khởi hành + ký Giấy thỏa thuận trách nhiệm.</li>
+              <li>Nếu không có khả năng tự đi lại/tự phục vụ: bắt buộc có <strong>01 người lớn ≥ 18 tuổi</strong> khỏe mạnh đi cùng riêng biệt (tỷ lệ 1:1).</li>
+            </ul>
+          </section>
+
+          {/* 7. INF, CHD, UM, YPTA */}
+          <section className="space-y-2.5">
             <h2 className="font-extrabold text-slate-900">
-              3. Trẻ em đi một mình (UM) &amp; Trẻ vị thành niên đi một mình (YPTA):
+              7. Trẻ sơ sinh (INF), Trẻ em (CHD), Trẻ đi một mình (UM / YPTA):
             </h2>
-
-            <div className="space-y-1.5">
-              <p className="font-bold text-slate-900">a. Trẻ em đi một mình (UM):</p>
-              <ul className="list-disc pl-6 space-y-1">
-                <li>Là hành khách từ 06 đến dưới 12 tuổi không có người đi cùng trên một chuyến bay.</li>
-              </ul>
-            </div>
-
-            <div className="space-y-1.5">
-              <p className="font-bold text-slate-900">b. Trẻ vị thành niên đi một mình (YPTA):</p>
-              <ul className="list-disc pl-6 space-y-1">
-                <li>Là hành khách từ 12 đến dưới 14 tuổi không có người đi cùng trên một chuyến bay.</li>
-                <li>
-                  Điều kiện chấp nhận vận chuyển:
-                  <ul className="list-[circle] pl-6 mt-1 space-y-1">
-                    <li>Áp dụng cho chuyến bay Quốc nội và Quốc tế.</li>
-                    <li>
-                      Đặt dịch vụ 24 tiếng trước giờ khởi hành dự kiến qua phòng vé hoặc Trung tâm
-                      phục vụ khách hàng của Vi Vu Air.
-                    </li>
-                    <li>
-                      Cha mẹ hoặc người giám hộ cần điền thông tin đầy đủ trên tờ{' '}
-                      <span className="text-sky-700 font-semibold">
-                        &quot;Giấy đăng ký khách nhỏ tuổi đi một mình&quot;
-                      </span>{' '}
-                      và ký{' '}
-                      <span className="text-sky-700 font-semibold">
-                        &quot;Giấy thỏa thuận trách nhiệm&quot;
-                      </span>{' '}
-                      cho Hãng.
-                    </li>
-                    <li>Phải có người đưa đón tại sân bay khởi hành và sân bay đến.</li>
-                  </ul>
-                </li>
-              </ul>
-            </div>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li>
+                <strong>Trẻ sơ sinh (INF — 14 ngày đến dưới 2 tuổi):</strong> Không nhận trẻ dưới 14 ngày tuổi. Bé ngồi trực tiếp trên lòng người lớn đi cùng kèm dây an toàn nối dài (<em>infant seatbelt</em>), tối đa <strong>01 INF / 01 người lớn ≥ 18 tuổi</strong> đủ điều kiện (không mang SSR) và tuyệt đối <strong>không ngồi hàng cửa thoát hiểm</strong>. Giới hạn tối đa 06 INF/chuyến.
+              </li>
+              <li>
+                <strong>Trẻ em (CHD — 2 đến dưới 12 tuổi):</strong> Tính 75% giá vé, có ghế riêng (không ngồi hàng thoát hiểm). Mỗi người lớn ≥ 18 tuổi đủ điều kiện đi cùng tối đa: <em>1 INF + 1 CHD &lt; 6 tuổi</em>, hoặc <em>2 CHD &lt; 6 tuổi</em>.
+              </li>
+              <li>
+                <strong>Trẻ em đi một mình (UM — 6 đến dưới 12 tuổi) &amp; Trẻ vị thành niên đi một mình (YPTA — 12 đến dưới 14 tuổi):</strong> Đặt trước <strong>24 tiếng</strong>, có người đưa đón tại 2 đầu sân bay và hoàn tất Giấy đăng ký + Thỏa thuận trách nhiệm.
+              </li>
+            </ul>
           </section>
 
-          {/* Mục 4 */}
-          <section>
-            <p className="font-extrabold text-slate-900">
-              4. Các trường hợp cần đặt nôi trên máy bay, khách nằm cáng, khách cần sử dụng bình
-              oxy trên máy bay: chúng tôi không cung cấp các dịch vụ này.
-            </p>
-          </section>
-
-          {/* Mục 5 */}
+          {/* 8. Không cung cấp */}
           <section className="space-y-1.5">
-            <h2 className="font-extrabold text-slate-900">5. Khách là người cao tuổi:</h2>
+            <h2 className="font-extrabold text-slate-900">8. Dịch vụ không cung cấp:</h2>
+            <p>Vi Vu Air hiện không cung cấp dịch vụ đặt nôi trên máy bay, hành khách nằm cáng và sử dụng bình oxy cá nhân trên tàu bay.</p>
+          </section>
+
+          {/* 9. Người cao tuổi */}
+          <section className="space-y-1.5">
+            <h2 className="font-extrabold text-slate-900">9. Khách là người cao tuổi (từ 60 tuổi trở lên):</h2>
+            <p>Người cao tuổi, người có công, người khuyết tật, phụ nữ có thai và hành khách đi cùng trẻ sơ sinh được ưu tiên phục vụ tại quầy thủ tục, cửa khởi hành và trên tàu bay.</p>
+          </section>
+
+          {/* 10. SKY PET */}
+          <section className="space-y-2">
+            <h2 className="font-extrabold text-slate-900">10. Dịch vụ vận chuyển thú cưng trên khoang (SKY PET - PETC):</h2>
             <ul className="list-disc pl-6 space-y-1.5">
-              <li>Là hành khách từ 60 tuổi trở lên có nhu cầu đi lại bằng đường hàng không.</li>
-              <li>
-                Trường hợp khách là người cao tuổi cần dịch vụ hỗ trợ đặc biệt, tùy theo loại dịch
-                vụ khách yêu cầu, áp dụng điều kiện chấp nhận vận chuyển tương ứng. Hành khách là
-                người có công với cách mạng, người khuyết tật, người cao tuổi, phụ nữ có thai và
-                hành khách đi cùng trẻ sơ sinh được ưu tiên phục vụ tại phòng vé, sân bay và trên
-                tàu bay.
-              </li>
+              <li>Chỉ áp dụng cho <strong>Chó và Mèo</strong> trên các chuyến bay nội địa, đặt trước ít nhất <strong>24 tiếng</strong>.</li>
+              <li>Thú cưng bắt buộc đặt trong lồng vận chuyển chuyên dụng kín và thông thoáng dưới gầm ghế phía trước (hoặc mua thêm ghế cạnh bên EXST để cố định lồng bằng dây đai). Tổng trọng lượng ≤ 10kg, tối đa <strong>01 lồng/khách</strong> và <strong>02 lồng/chuyến</strong>.</li>
             </ul>
           </section>
 
-          {/* Mục 6 */}
-          <section className="space-y-1">
-            <h2 className="font-extrabold text-slate-900">
-              6. Dịch vụ vận chuyển thú cưng — Vi Vu Pet:
-            </h2>
-            <p>
-              Dịch vụ vận chuyển thú cưng (chỉ áp dụng cho Chó và Mèo) bay cùng bạn trên các
-              chuyến bay nội địa.
-            </p>
-            <p>
-              Vui lòng đặt trước 24 tiếng so với giờ khởi hành qua Trung tâm phục vụ khách hàng{' '}
-              <strong className="text-vj-red">(+84) 1900 1886</strong> hoặc các kênh bán vé của
-              Vi Vu Air.
-            </p>
+          {/* 11. SKY MATE */}
+          <section className="space-y-1.5">
+            <h2 className="font-extrabold text-slate-900">11. Dịch vụ hỗ trợ suốt hành trình bay (SKY MATE - SKYM):</h2>
+            <p>Nhân viên đồng hành hỗ trợ làm thủ tục check-in, qua cửa an ninh và hướng dẫn tại ga đi/ga đến. Vui lòng đặt trước ít nhất <strong>24 tiếng</strong> qua tổng đài <strong>1900 1886</strong> hoặc trực tiếp trên form đặt vé.</p>
           </section>
-
-          {/* Mục 7 */}
-          <section className="space-y-1">
-            <h2 className="font-extrabold text-slate-900">
-              7. Dịch vụ hỗ trợ suốt hành trình bay — Vi Vu Mate:
-            </h2>
-            <p>
-              Dịch vụ hỗ trợ thủ tục cho hành khách tại sân bay; bao gồm đón/tiễn khách tại sân
-              bay, làm thủ tục chuyến bay, thủ tục xuất/nhập cảnh; hướng dẫn chỉ đường đi tại sân
-              bay, tiếp nhận và chuyển trả hành lý cho hành khách tại ga đi, ga đến.
-            </p>
-            <p>
-              Vui lòng đặt trước 24 tiếng so với giờ khởi hành qua Trung tâm phục vụ khách hàng{' '}
-              <strong className="text-vj-red">1900 1886</strong> hoặc email{' '}
-              <strong className="text-slate-900">support@vivuair.com</strong>.
-            </p>
-          </section>
-
-          <div className="pt-4 border-t border-slate-100 flex justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl bg-vj-red hover:bg-vj-redDark text-white font-bold px-6 py-2.5 text-xs sm:text-sm shadow-sm transition"
-            >
-              ← Quay lại trang chủ
-            </button>
-          </div>
         </article>
       </main>
     </div>

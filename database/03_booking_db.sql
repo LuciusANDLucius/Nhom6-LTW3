@@ -26,12 +26,14 @@ CREATE TABLE IF NOT EXISTS bookings (
     contact_email                VARCHAR(100),
     contact_phone                VARCHAR(20),
     total_price                  DECIMAL(12,0) NOT NULL,
-    status                       VARCHAR(30)   NOT NULL DEFAULT 'PENDING_PAYMENT', -- PENDING_PAYMENT | CONFIRMED | EXPIRED | CANCELLED | CANCELLED_BY_AIRLINE
+    status                       VARCHAR(30)   NOT NULL DEFAULT 'PENDING_PAYMENT', -- PENDING_PAYMENT | CONFIRMED | EXCHANGED | EXPIRED | CANCELLED | CANCELLED_BY_AIRLINE | REFUND_PENDING | REFUNDED
     hold_expires_at              DATETIME,                 -- hạn giữ chỗ 10 phút chờ thanh toán
     paid_at                      DATETIME,
     payment_method               VARCHAR(30),
     payment_reference            VARCHAR(50),
     refund_amount                DECIMAL(12,0),
+    refunded_at                  DATETIME,
+    refund_reference             VARCHAR(60),
     cancel_reason                VARCHAR(255),
     exchange_eligible            BIT(1)        NOT NULL DEFAULT 0,
     exchange_deadline            DATETIME,
@@ -44,12 +46,20 @@ CREATE TABLE IF NOT EXISTS bookings (
 );
 
 CREATE TABLE IF NOT EXISTS passengers (
-    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-    booking_id  BIGINT       NOT NULL,
-    full_name   VARCHAR(100) NOT NULL,
-    id_number   VARCHAR(20)  NOT NULL,     -- CCCD hoặc passport
-    seat_id     BIGINT       NULL,         -- id ghế từ flight-service (NULL nếu khách chọn ghế lúc Check-in)
-    seat_number VARCHAR(10)  NULL,
+    id                   BIGINT AUTO_INCREMENT PRIMARY KEY,
+    booking_id           BIGINT        NOT NULL,
+    full_name            VARCHAR(100)  NOT NULL,
+    id_number            VARCHAR(20)   NOT NULL,     -- CCCD hoặc passport / giấy khai sinh
+    passenger_type       VARCHAR(16)   NOT NULL DEFAULT 'ADULT', -- ADULT | CHILD | INFANT
+    date_of_birth        DATE          NULL,
+    special_service_code VARCHAR(20)   NOT NULL DEFAULT 'NONE',  -- NONE | WCHR | WCHS | WCHC | BLND | DEAF | EXST | PREG | MEDA | UMNR | YPTA | PETC | SKYM
+    special_service_note VARCHAR(255)  NULL,
+    pregnant_weeks       INT           NULL,
+    extra_seat_count     INT           NOT NULL DEFAULT 0,
+    pet_count            INT           NOT NULL DEFAULT 0,
+    ticket_price         DECIMAL(12,0) NULL,
+    seat_id              BIGINT        NULL,         -- id ghế từ flight-service (NULL nếu khách chọn ghế lúc Check-in hoặc INF ngồi lòng)
+    seat_number          VARCHAR(10)   NULL,
     FOREIGN KEY (booking_id) REFERENCES bookings(id)
 );
 

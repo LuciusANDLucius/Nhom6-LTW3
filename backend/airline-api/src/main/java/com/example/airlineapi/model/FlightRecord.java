@@ -161,6 +161,51 @@ public class FlightRecord {
         return r;
     }
 
+    /** Tạo bản ghi chuyến bay từ bộ dữ liệu chuẩn (giữ đủ STD, ETD/ATD, STA/ATA, trạng thái chốt chuyến). */
+    public static FlightRecord fromSeed(String flightId, String flightNumber, String airline, LocalDate flightDate,
+                                        String depAirport, String arrAirport,
+                                        LocalDateTime originalDep, LocalDateTime depTime, LocalDateTime arrTime,
+                                        LocalDateTime actualDep, LocalDateTime actualArr,
+                                        long baseFare, String status, String statusReason, String delayCode,
+                                        String aircraftCode, String aircraftType, Integer legSequence, String gate,
+                                        int delayMinutes, String operationPhase, String operationNote,
+                                        boolean operationManual, String publishStatus,
+                                        boolean flightClosed, LocalDateTime flightClosedAt, String flightClosedBy) {
+        FlightRecord r = new FlightRecord();
+        r.flightId = flightId;
+        r.flightNumber = flightNumber;
+        r.airline = airline != null ? airline : "Vi Vu Air";
+        r.flightDate = flightDate;
+        r.departureAirport = depAirport;
+        r.arrivalAirport = arrAirport;
+        r.originalDepartureTime = originalDep != null ? originalDep : depTime;
+        r.departureTime = depTime;
+        r.arrivalTime = arrTime;
+        r.actualDepartureTime = actualDep;
+        r.actualArrivalTime = actualArr;
+        r.baseFare = baseFare;
+        r.status = status != null ? status : "SCHEDULED";
+        r.statusReason = statusReason;
+        r.delayCode = delayCode;
+        r.aircraftCode = aircraftCode;
+        r.aircraftType = aircraftType;
+        r.legSequence = legSequence;
+        r.gate = gate;
+        r.delayMinutes = Math.max(0, delayMinutes);
+        r.operationPhase = (operationPhase != null && !operationPhase.isBlank()) ? operationPhase : OperationPhase.SCHEDULED.name();
+        r.operationNote = operationNote;
+        r.operationManual = operationManual;
+        r.publishStatus = (publishStatus == null || publishStatus.isBlank()) ? PUBLISH_PUBLISHED : publishStatus;
+        r.flightClosed = flightClosed;
+        r.flightClosedAt = flightClosedAt;
+        r.flightClosedBy = flightClosedBy;
+        r.source = "SEED";
+        r.createdAt = LocalDateTime.now();
+        r.updatedAt = r.createdAt;
+        r.operationUpdatedAt = r.createdAt;
+        return r;
+    }
+
     public FlightData toData() {
         int delay = computeDelayMinutes();
         boolean isDelayed = "DELAYED".equalsIgnoreCase(status) || delay > 0;

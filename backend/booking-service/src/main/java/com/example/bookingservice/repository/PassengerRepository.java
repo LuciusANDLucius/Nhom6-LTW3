@@ -20,4 +20,22 @@ public interface PassengerRepository extends JpaRepository<Passenger, Long> {
     long countUnassignedByFlightAndCabin(@Param("flightId") Long flightId,
                                          @Param("fareClasses") Collection<String> fareClasses,
                                          @Param("statuses") Collection<String> statuses);
+
+    @Query("SELECT COUNT(p) FROM Passenger p JOIN Booking b ON p.bookingId = b.id " +
+            "WHERE b.flightId = :flightId AND p.passengerType = :passengerType " +
+            "AND b.status IN :statuses")
+    long countByFlightAndPassengerType(@Param("flightId") Long flightId,
+                                       @Param("passengerType") String passengerType,
+                                       @Param("statuses") Collection<String> statuses);
+
+    @Query("SELECT COALESCE(SUM(COALESCE(p.petCount, 0)), 0) FROM Passenger p JOIN Booking b ON p.bookingId = b.id " +
+            "WHERE b.flightId = :flightId AND b.status IN :statuses")
+    long sumPetsByFlight(@Param("flightId") Long flightId,
+                         @Param("statuses") Collection<String> statuses);
+
+    @Query("SELECT COUNT(p) FROM Passenger p JOIN Booking b ON p.bookingId = b.id " +
+            "WHERE b.flightId = :flightId AND p.specialServiceCode IN :codes AND b.status IN :statuses")
+    long countByFlightAndSpecialServiceIn(@Param("flightId") Long flightId,
+                                          @Param("codes") Collection<String> codes,
+                                          @Param("statuses") Collection<String> statuses);
 }

@@ -53,6 +53,18 @@ public class BookingRequest {
         private String baggageId;
         private List<String> extraIds;
         private Boolean travelSafe;
+        // 11 dịch vụ hỗ trợ đặc biệt (SSR) của Vi Vu Air
+        private String specialServiceCode;  // NONE | WCHR | WCHS | WCHC | BLND | DEAF | EXST | PREG | MEDA | UMNR | YPTA | PETC | SKYM
+        private String specialServiceNote;
+        private Integer pregnantWeeks;
+        private Boolean pregnantCertConfirmed;
+        private Boolean medicalCertConfirmed;
+        private Boolean selfReliantConfirmed;
+        private Boolean guardianFormConfirmed;
+        private Boolean noCabinLiftAccepted;
+        private Boolean guideDog;
+        private Integer extraSeatCount;
+        private Integer petCount;
 
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
@@ -68,6 +80,28 @@ public class BookingRequest {
         public void setExtraIds(List<String> extraIds) { this.extraIds = extraIds; }
         public Boolean getTravelSafe() { return travelSafe; }
         public void setTravelSafe(Boolean travelSafe) { this.travelSafe = travelSafe; }
+        public String getSpecialServiceCode() { return specialServiceCode; }
+        public void setSpecialServiceCode(String specialServiceCode) { this.specialServiceCode = specialServiceCode; }
+        public String getSpecialServiceNote() { return specialServiceNote; }
+        public void setSpecialServiceNote(String specialServiceNote) { this.specialServiceNote = specialServiceNote; }
+        public Integer getPregnantWeeks() { return pregnantWeeks; }
+        public void setPregnantWeeks(Integer pregnantWeeks) { this.pregnantWeeks = pregnantWeeks; }
+        public Boolean getPregnantCertConfirmed() { return pregnantCertConfirmed; }
+        public void setPregnantCertConfirmed(Boolean pregnantCertConfirmed) { this.pregnantCertConfirmed = pregnantCertConfirmed; }
+        public Boolean getMedicalCertConfirmed() { return medicalCertConfirmed; }
+        public void setMedicalCertConfirmed(Boolean medicalCertConfirmed) { this.medicalCertConfirmed = medicalCertConfirmed; }
+        public Boolean getSelfReliantConfirmed() { return selfReliantConfirmed; }
+        public void setSelfReliantConfirmed(Boolean selfReliantConfirmed) { this.selfReliantConfirmed = selfReliantConfirmed; }
+        public Boolean getGuardianFormConfirmed() { return guardianFormConfirmed; }
+        public void setGuardianFormConfirmed(Boolean guardianFormConfirmed) { this.guardianFormConfirmed = guardianFormConfirmed; }
+        public Boolean getNoCabinLiftAccepted() { return noCabinLiftAccepted; }
+        public void setNoCabinLiftAccepted(Boolean noCabinLiftAccepted) { this.noCabinLiftAccepted = noCabinLiftAccepted; }
+        public Boolean getGuideDog() { return guideDog; }
+        public void setGuideDog(Boolean guideDog) { this.guideDog = guideDog; }
+        public Integer getExtraSeatCount() { return extraSeatCount; }
+        public void setExtraSeatCount(Integer extraSeatCount) { this.extraSeatCount = extraSeatCount; }
+        public Integer getPetCount() { return petCount; }
+        public void setPetCount(Integer petCount) { this.petCount = petCount; }
 
         public String getFullName() { return fullName; }
         public void setFullName(String fullName) { this.fullName = fullName; }

@@ -24,6 +24,10 @@ const STATIONS = [
   { id: 'HAN', label: 'HAN · Nội Bài' },
   { id: 'DAD', label: 'DAD · Đà Nẵng' },
   { id: 'PQC', label: 'PQC · Phú Quốc' },
+  { id: 'CXR', label: 'CXR · Cam Ranh' },
+  { id: 'DLI', label: 'DLI · Liên Khương' },
+  { id: 'HPH', label: 'HPH · Cát Bi' },
+  { id: 'VCA', label: 'VCA · Cần Thơ' },
 ];
 
 // Quản lý tài khoản, phân quyền vai trò, gán sân bay công tác (stationCode) và khóa mềm nhân viên hãng

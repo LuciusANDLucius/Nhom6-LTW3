@@ -86,6 +86,10 @@ public class BookingEventPublisher {
             pm.put("passengerType", p.getPassengerType());
             pm.put("guardianName", p.getGuardianName());
             pm.put("baggageKg", p.getPurchasedBaggageKg());
+            pm.put("specialServiceCode", p.getSpecialServiceCode());
+            pm.put("specialServiceNote", p.getSpecialServiceNote());
+            pm.put("extraSeatCount", p.getExtraSeatCount());
+            pm.put("petCount", p.getPetCount());
             return pm;
         }).toList());
 

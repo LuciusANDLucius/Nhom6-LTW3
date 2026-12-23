@@ -275,7 +275,7 @@ export default function AirlineFlightsPage({ canOperate = true, onViewSeats }) {
             <input
               type="date"
               value={date}
-              max="2027-02-10"
+              max="2027-02-11"
               onChange={(e) => setDate(e.target.value)}
               className="border-x border-slate-100 px-2.5 py-1.5 font-mono text-xs focus:outline-none"
             />

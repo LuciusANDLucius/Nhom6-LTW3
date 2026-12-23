@@ -24,6 +24,17 @@ const blank = (type, index) => ({
   baggageId: '20kg',
   extraIds: [],
   travelSafe: true,
+  specialServiceCode: 'NONE',
+  specialServiceNote: '',
+  pregnantWeeks: '',
+  pregnantCertConfirmed: false,
+  medicalCertConfirmed: false,
+  selfReliantConfirmed: true,
+  guardianFormConfirmed: false,
+  noCabinLiftAccepted: false,
+  guideDog: false,
+  extraSeatCount: 0,
+  petCount: 0,
 });
 
 // Dựng danh sách theo số lượng đã chọn lúc tìm chuyến, giữ lại thông tin đã nhập
@@ -106,5 +117,16 @@ export function toRequest(list, { withServices }) {
     baggageId: withServices && hasSeat(p) ? p.baggageId : 'none',
     extraIds: withServices && hasSeat(p) ? p.extraIds : [],
     travelSafe: withServices && hasSeat(p) ? p.travelSafe : false,
+    specialServiceCode: p.specialServiceCode || 'NONE',
+    specialServiceNote: p.specialServiceNote || '',
+    pregnantWeeks: p.pregnantWeeks ? Number(p.pregnantWeeks) : null,
+    pregnantCertConfirmed: Boolean(p.pregnantCertConfirmed),
+    medicalCertConfirmed: Boolean(p.medicalCertConfirmed),
+    selfReliantConfirmed: p.selfReliantConfirmed !== false,
+    guardianFormConfirmed: Boolean(p.guardianFormConfirmed),
+    noCabinLiftAccepted: Boolean(p.noCabinLiftAccepted),
+    guideDog: Boolean(p.guideDog),
+    extraSeatCount: (p.specialServiceCode || 'NONE') === 'EXST' ? Math.max(1, Number(p.extraSeatCount || 1)) : Number(p.extraSeatCount || 0),
+    petCount: (p.specialServiceCode || 'NONE') === 'PETC' ? Math.max(1, Number(p.petCount || 1)) : Number(p.petCount || 0),
   }));
 }

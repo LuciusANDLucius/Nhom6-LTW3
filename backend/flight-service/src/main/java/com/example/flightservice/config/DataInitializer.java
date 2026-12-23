@@ -23,10 +23,14 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        ensureAirport("SGN", "Sân bay Tân Sơn Nhất", "TP. Hồ Chí Minh");
-        ensureAirport("HAN", "Sân bay Nội Bài", "Hà Nội");
-        ensureAirport("DAD", "Sân bay Đà Nẵng", "Đà Nẵng");
-        ensureAirport("PQC", "Sân bay Phú Quốc", "Phú Quốc");
+        ensureAirport("SGN", "Sân bay Quốc tế Tân Sơn Nhất", "TP. Hồ Chí Minh");
+        ensureAirport("HAN", "Sân bay Quốc tế Nội Bài", "Hà Nội");
+        ensureAirport("DAD", "Sân bay Quốc tế Đà Nẵng", "Đà Nẵng");
+        ensureAirport("PQC", "Sân bay Quốc tế Phú Quốc", "Phú Quốc");
+        ensureAirport("CXR", "Sân bay Quốc tế Cam Ranh", "Nha Trang");
+        ensureAirport("DLI", "Sân bay Liên Khương", "Đà Lạt");
+        ensureAirport("HPH", "Sân bay Quốc tế Cát Bi", "Hải Phòng");
+        ensureAirport("VCA", "Sân bay Quốc tế Cần Thơ", "Cần Thơ");
         syncService.sync();
     }
 

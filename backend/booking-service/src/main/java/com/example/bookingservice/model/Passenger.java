@@ -41,6 +41,21 @@ public class Passenger {
 
     private String servicesDetail;
 
+    @Column(name = "special_service_code", length = 20)
+    private String specialServiceCode = "NONE";
+
+    @Column(name = "special_service_note", length = 255)
+    private String specialServiceNote;
+
+    @Column(name = "pregnant_weeks")
+    private Integer pregnantWeeks;
+
+    @Column(name = "extra_seat_count")
+    private Integer extraSeatCount = 0;
+
+    @Column(name = "pet_count")
+    private Integer petCount = 0;
+
     public Passenger() {}
 
     public String getPassengerType() { return passengerType == null ? ADULT : passengerType; }
@@ -53,6 +68,18 @@ public class Passenger {
     public void setGuardianName(String guardianName) { this.guardianName = guardianName; }
     public String getServicesDetail() { return servicesDetail; }
     public void setServicesDetail(String servicesDetail) { this.servicesDetail = servicesDetail; }
+    public String getSpecialServiceCode() {
+        return (specialServiceCode == null || specialServiceCode.isBlank()) ? "NONE" : specialServiceCode;
+    }
+    public void setSpecialServiceCode(String specialServiceCode) { this.specialServiceCode = specialServiceCode; }
+    public String getSpecialServiceNote() { return specialServiceNote; }
+    public void setSpecialServiceNote(String specialServiceNote) { this.specialServiceNote = specialServiceNote; }
+    public Integer getPregnantWeeks() { return pregnantWeeks; }
+    public void setPregnantWeeks(Integer pregnantWeeks) { this.pregnantWeeks = pregnantWeeks; }
+    public int getExtraSeatCount() { return extraSeatCount == null ? 0 : Math.max(0, extraSeatCount); }
+    public void setExtraSeatCount(Integer extraSeatCount) { this.extraSeatCount = extraSeatCount; }
+    public int getPetCount() { return petCount == null ? 0 : Math.max(0, petCount); }
+    public void setPetCount(Integer petCount) { this.petCount = petCount; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

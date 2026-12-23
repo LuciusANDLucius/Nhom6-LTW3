@@ -1,0 +1,9 @@
+﻿fleet_group,code,aircraft_type,home_base,business_seats,economy_seats,status,note
+Đội 1 · Trục Bắc–Nam (A321neo),VN-A601,Airbus A321neo,SGN,12,48,ACTIVE,Khai thác chủ lực trục vàng SGN <-> HAN hằng ngày
+Đội 1 · Trục Bắc–Nam (A321neo),VN-A602,Airbus A321neo,HAN,12,48,ACTIVE,Khai thác trục HAN <-> SGN & tăng cường cao điểm cận Tết
+Đội 2 · Trục Miền Trung & Tây Nguyên (A320neo),VN-A603,Airbus A320neo,DAD,12,48,ACTIVE,Trục kết nối Đà Nẵng tới Hà Nội và TP.HCM
+Đội 2 · Trục Miền Trung & Tây Nguyên (A320neo),VN-A604,Airbus A320neo,SGN,12,48,ACTIVE,Trục ngắn SGN <-> Đà Lạt (DLI) và SGN <-> Cần Thơ (VCA)
+Đội 3 · Trục Biển Đảo & Du lịch (A320),VN-A605,Airbus A320,SGN,12,48,ACTIVE,Trục du lịch trọng điểm SGN <-> Phú Quốc (PQC)
+Đội 3 · Trục Biển Đảo & Du lịch (A320),VN-A607,Airbus A320,CXR,12,48,ACTIVE,Trục biển miền Trung Cam Ranh (CXR) <-> Hà Nội / Hải Phòng (HPH)
+Đội 4 · Thân rộng & Dự phòng (B787-9 / A321),VN-A606,Boeing 787-9,SGN,12,48,ACTIVE,Tàu thân rộng khai thác khung giờ vàng SGN <-> HAN / CXR & kịch bản
+Đội 4 · Thân rộng & Dự phòng (B787-9 / A321),VN-A608,Airbus A321,HAN,12,48,MAINTENANCE,Đang đại tu kỹ thuật C-Check định kỳ tại Hangar Nội Bài đến 28/12/2026

@@ -1,0 +1,50 @@
+[
+  {
+    "aircraft_code": "VN-A608",
+    "maintenance_type": "C_CHECK",
+    "start_time": "2026-12-20T00:00:00",
+    "end_time": "2026-12-28T23:59:00",
+    "note": "Đại tu C-Check toàn diện khung thân & động cơ tại Hangar Nội Bài",
+    "created_by": "admin@vivuair.vn"
+  },
+  {
+    "aircraft_code": "VN-A601",
+    "maintenance_type": "A_CHECK",
+    "start_time": "2026-12-27T22:30:00",
+    "end_time": "2026-12-28T04:30:00",
+    "note": "Bảo dưỡng định kỳ A-Check ca đêm (kiểm tra hệ thống thủy lực & càng đáp)",
+    "created_by": "operator@vivuair.vn"
+  },
+  {
+    "aircraft_code": "VN-A603",
+    "maintenance_type": "A_CHECK",
+    "start_time": "2027-01-05T21:00:00",
+    "end_time": "2027-01-06T04:30:00",
+    "note": "Bảo dưỡng A-Check tại căn cứ Đà Nẵng (DAD)",
+    "created_by": "operator@vivuair.vn"
+  },
+  {
+    "aircraft_code": "VN-A605",
+    "maintenance_type": "A_CHECK",
+    "start_time": "2027-01-14T22:00:00",
+    "end_time": "2027-01-15T05:00:00",
+    "note": "Kiểm tra định kỳ thiết bị điện tử buồng lái (Avionics) tại SGN",
+    "created_by": "admin@vivuair.vn"
+  },
+  {
+    "aircraft_code": "VN-A607",
+    "maintenance_type": "AOG_REPAIR",
+    "start_time": "2027-01-19T06:00:00",
+    "end_time": "2027-01-19T22:00:00",
+    "note": "Thay cảm biến áp suất lốp chính & hiệu chuẩn tại Cam Ranh (ngày tàu nghỉ bay)",
+    "created_by": "admin@vivuair.vn"
+  },
+  {
+    "aircraft_code": "VN-A606",
+    "maintenance_type": "A_CHECK",
+    "start_time": "2027-01-26T00:30:00",
+    "end_time": "2027-01-26T05:30:00",
+    "note": "Bảo dưỡng định kỳ thân rộng B787-9 trước đợt tăng cường cao điểm Tết",
+    "created_by": "admin@vivuair.vn"
+  }
+]

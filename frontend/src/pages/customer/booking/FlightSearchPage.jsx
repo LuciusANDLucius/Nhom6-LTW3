@@ -10,6 +10,7 @@ import StepPayment from './StepPayment';
 import StepSelectFlight from './StepSelectFlight';
 import StepServices from './StepServices';
 import { buildPassengers, fullName, hasSeat, toRequest, validatePassengers } from './passengers';
+import { validatePassengerGroup } from '../../../data/specialServiceRules';
 
 export default function FlightSearchPage({
   results,
@@ -213,12 +214,16 @@ export default function FlightSearchPage({
           fareClass: selectedFare.id,
           promoCode: appliedVoucher?.valid ? appliedVoucher.code : '',
           passengers: toRequest(passengers, { withServices: step >= 3 }).map(
-            ({ type, seatId, baggageId, extraIds, travelSafe }) => ({
+            ({ type, seatId, baggageId, extraIds, travelSafe, specialServiceCode, extraSeatCount, petCount, guideDog }) => ({
               type,
               seatId: step >= 3 ? seatId : null,
               baggageId,
               extraIds,
               travelSafe,
+              specialServiceCode,
+              extraSeatCount,
+              petCount,
+              guideDog,
             })
           ),
         })
@@ -383,13 +388,15 @@ export default function FlightSearchPage({
   };
 
   const validateStep2 = () => {
-    const errs = validatePassengers(passengers, selectedFlight?.departureTime || searchParams.departDate);
+    const dep = selectedFlight?.departureTime || searchParams.departDate;
+    const errs = validatePassengers(passengers, dep);
+    const ruleCheck = validatePassengerGroup(passengers, dep);
     setFormErrors(errs);
     const agree = contact.agreeTerms
       ? ''
       : '*Vui lòng đồng ý với điều khoản và điều kiện trước khi tiếp tục.';
     setAgreeError(agree);
-    return Object.keys(errs).length === 0 && !agree;
+    return Object.keys(errs).length === 0 && !agree && ruleCheck.valid;
   };
 
   const handleShiftDate = (daysDelta) => {
@@ -685,6 +692,7 @@ export default function FlightSearchPage({
                 contact={contact}
                 onUpdateContact={updateContact}
                 agreeError={agreeError}
+                departureTime={selectedFlight?.departureTime || searchParams.departDate}
               />
             )}
 

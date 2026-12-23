@@ -41,7 +41,7 @@ flight:
   provider:
     mode: ${FLIGHT_PROVIDER_MODE:rest}   # rest = kéo từ airline-api (có dự phòng); sample = chỉ dùng dữ liệu mẫu cục bộ
   sync:
-    days: 14                                    # kéo lịch bay của bấy nhiêu ngày tới
+    days: ${FLIGHT_SYNC_DAYS:55}                # kéo lịch bay trọn dải tới 11/02/2027
     interval-ms: ${FLIGHT_SYNC_INTERVAL_MS:900000}   # chu kỳ kéo định kỳ, mặc định 15 phút
 
 # Chịu lỗi khi gọi airline-api (Timeout + Retry + CircuitBreaker).

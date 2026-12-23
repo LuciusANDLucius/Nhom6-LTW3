@@ -25,7 +25,7 @@ public class AirlineUser {
     public static final Set<String> VALID_STATUSES = Set.of(STATUS_ACTIVE, STATUS_LOCKED);
 
     public static final String STATION_ALL = "ALL";
-    public static final Set<String> VALID_STATIONS = Set.of("ALL", "SGN", "HAN", "DAD", "PQC");
+    public static final Set<String> VALID_STATIONS = Set.of("ALL", "SGN", "HAN", "DAD", "PQC", "CXR", "DLI", "HPH", "VCA");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

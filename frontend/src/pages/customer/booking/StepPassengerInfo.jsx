@@ -1,7 +1,300 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { COUNTRIES } from '../../../data/bookingConstants';
+import {
+  SERVICE_GROUPS,
+  SERVICE_GUIDE,
+  calcAgeOnDate,
+  getServicesForPassenger,
+  validatePassengerGroup,
+} from '../../../data/specialServiceRules';
 import { FlagIcon } from '../../../i18n/LanguageContext';
 import { fullName } from './passengers';
+
+function CheckLine({ checked, onChange, children }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-slate-800">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-vj-red"
+      />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+/** Bộ chọn dịch vụ hỗ trợ đời thường: Có/Không → Chọn nhóm → Chọn dịch vụ → Xác nhận ngắn. */
+function ServicePicker({ passenger, years, hoursToDep, hasCompanion, onUpdateField }) {
+  const type = (passenger.type || 'ADULT').toUpperCase();
+  const current = (passenger.specialServiceCode || 'NONE').toUpperCase();
+  const needSupport = current !== 'NONE';
+  const options = getServicesForPassenger(type, years);
+  const groups = SERVICE_GROUPS.filter((g) => options.some((o) => o.group === g.id));
+  const currentGroup = needSupport ? SERVICE_GUIDE[current]?.group : null;
+  const [openGroup, setOpenGroup] = useState(currentGroup || null);
+  const [wantsSupport, setWantsSupport] = useState(needSupport);
+  const activeGroup =
+    openGroup && groups.some((g) => g.id === openGroup)
+      ? openGroup
+      : currentGroup || (groups.length === 1 ? groups[0].id : null);
+
+  const pick = (code) => {
+    onUpdateField('specialServiceCode', code);
+    onUpdateField('petCount', code === 'PETC' ? 1 : 0);
+    onUpdateField('extraSeatCount', code === 'EXST' ? 1 : 0);
+  };
+
+  const turnOff = () => {
+    setWantsSupport(false);
+    setOpenGroup(null);
+    pick('NONE');
+  };
+
+  const guide = SERVICE_GUIDE[current];
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+      <div className="mb-2.5 text-sm font-extrabold text-slate-900">Hành khách này có cần hỗ trợ đặc biệt không?</div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={turnOff}
+          className={`rounded-lg border-2 px-3 py-2.5 text-left text-xs font-bold ${
+            !wantsSupport && !needSupport
+              ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+          }`}
+        >
+          ✓ Không cần
+          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">Làm thủ tục như bình thường</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setWantsSupport(true)}
+          className={`rounded-lg border-2 px-3 py-2.5 text-left text-xs font-bold ${
+            wantsSupport || needSupport
+              ? 'border-vj-red bg-red-50 text-vj-red'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+          }`}
+        >
+          🙋 Có, tôi cần hỗ trợ
+          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">Xe lăn, thai sản, thú cưng…</span>
+        </button>
+      </div>
+
+      {(wantsSupport || needSupport) && (
+        <div className="mt-4 space-y-3">
+          {groups.length > 1 && (
+            <div>
+              <div className="mb-1.5 text-xs font-bold text-slate-700">Bạn gặp trường hợp nào?</div>
+              <div className="flex flex-wrap gap-2">
+                {groups.map((g) => {
+                  const isActive = activeGroup === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setOpenGroup(g.id)}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                        isActive
+                          ? 'border-vj-red bg-vj-red text-white'
+                          : 'border-slate-300 bg-white text-slate-700 hover:border-vj-red/50'
+                      }`}
+                    >
+                      {g.icon} {g.title}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {activeGroup && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-700">Chọn dịch vụ phù hợp:</div>
+              {options
+                .filter((o) => o.group === activeGroup)
+                .map((o) => {
+                  const selected = current === o.code;
+                  const tooLate = o.need24h && hoursToDep < 24;
+                  return (
+                    <button
+                      key={o.code}
+                      type="button"
+                      disabled={tooLate}
+                      onClick={() => pick(o.code)}
+                      className={`flex w-full items-start gap-3 rounded-lg border-2 px-3.5 py-3 text-left ${
+                        selected
+                          ? 'border-vj-red bg-red-50'
+                          : tooLate
+                          ? 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-60'
+                          : 'border-slate-200 bg-white hover:border-vj-red/40'
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
+                          selected ? 'border-vj-red' : 'border-slate-300'
+                        }`}
+                      >
+                        {selected && <span className="h-2 w-2 rounded-full bg-vj-red" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-[13px] font-extrabold text-slate-900">{o.title}</span>
+                          <span className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                            {o.code}
+                          </span>
+                          <span
+                            className={`ml-auto text-xs font-bold ${
+                              o.price === 'Miễn phí' ? 'text-emerald-700' : 'text-vj-red'
+                            }`}
+                          >
+                            {o.price}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-600">{o.desc}</span>
+                        {(o.need24h || o.companion) && (
+                          <span className="mt-1 flex flex-wrap gap-1.5">
+                            {o.need24h && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                ⏰ Đặt trước ≥ 24 giờ
+                              </span>
+                            )}
+                            {o.companion && (
+                              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-900">
+                                👥 {o.companion}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {tooLate && (
+                          <span className="mt-1 block text-[11px] font-semibold text-rose-700">
+                            Chuyến bay còn dưới 24 giờ nên không thể đặt dịch vụ này.
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
+
+          {needSupport && guide && (
+            <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/80 p-3.5">
+              <div className="text-xs font-extrabold text-amber-900">Cần bạn xác nhận thêm:</div>
+
+              {current === 'WCHC' && (
+                <CheckLine checked={Boolean(passenger.noCabinLiftAccepted)} onChange={(v) => onUpdateField('noCabinLiftAccepted', v)}>
+                  Tôi hiểu trong khoang máy bay <strong>không có thiết bị nâng chuyên dụng</strong> và sẽ có 1 người từ 18 tuổi đi cùng.
+                </CheckLine>
+              )}
+
+              {(current === 'WCHS' || current === 'WCHC') && (
+                <p className="text-xs text-slate-700">
+                  Hãy thêm <strong>1 người lớn khác (từ 18 tuổi, khỏe mạnh)</strong> vào đơn này để đi cùng hỗ trợ bạn.
+                </p>
+              )}
+
+              {current === 'PREG' && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold text-slate-800">Thai được</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="42"
+                      placeholder="VD: 24"
+                      value={passenger.pregnantWeeks || ''}
+                      onChange={(e) => onUpdateField('pregnantWeeks', e.target.value)}
+                      className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center font-mono font-bold"
+                    />
+                    <span className="font-bold text-slate-800">tuần</span>
+                  </div>
+                  {Number(passenger.pregnantWeeks) > 32 && (
+                    <div className="text-xs font-bold text-rose-700">
+                      ⛔ Từ tuần thứ 33 trở đi, Vi Vu Air không thể vận chuyển để đảm bảo an toàn cho mẹ và bé.
+                    </div>
+                  )}
+                  {Number(passenger.pregnantWeeks) > 27 && Number(passenger.pregnantWeeks) <= 32 && (
+                    <CheckLine
+                      checked={Boolean(passenger.pregnantCertConfirmed)}
+                      onChange={(v) => onUpdateField('pregnantCertConfirmed', v)}
+                    >
+                      Tôi có <strong>giấy khám thai của bác sĩ chuyên khoa, khám cách ngày bay không quá 7 ngày</strong>, xác nhận mẹ và bé bình thường.
+                    </CheckLine>
+                  )}
+                  {Number(passenger.pregnantWeeks) > 0 && Number(passenger.pregnantWeeks) <= 27 && (
+                    <p className="text-xs text-slate-600">Hãy mang theo giấy khám thai để nhân viên sân bay đối chiếu số tuần.</p>
+                  )}
+                </div>
+              )}
+
+              {current === 'MEDA' && (
+                <div className="space-y-2">
+                  <CheckLine checked={Boolean(passenger.medicalCertConfirmed)} onChange={(v) => onUpdateField('medicalCertConfirmed', v)}>
+                    Tôi có <strong>giấy xác nhận sức khỏe của bệnh viện/phòng khám, cấp không quá 7 ngày trước ngày bay</strong> và đồng ý ký giấy thỏa thuận trách nhiệm.
+                  </CheckLine>
+                  <CheckLine checked={passenger.selfReliantConfirmed !== false} onChange={(v) => onUpdateField('selfReliantConfirmed', v)}>
+                    Tôi <strong>tự đi lại và tự lo cho bản thân</strong> được trong suốt chuyến bay.
+                    <span className="block text-[11px] text-slate-500">Nếu không, hãy thêm 1 người lớn khỏe mạnh đi cùng.</span>
+                  </CheckLine>
+                </div>
+              )}
+
+              {(current === 'UMNR' || current === 'YPTA') && (
+                <CheckLine checked={Boolean(passenger.guardianFormConfirmed)} onChange={(v) => onUpdateField('guardianFormConfirmed', v)}>
+                  Gia đình sẽ <strong>đưa tiễn ở sân bay đi, đón ở sân bay đến</strong> và đã điền <strong>Giấy đăng ký khách nhỏ tuổi đi một mình</strong> cùng Giấy thỏa thuận trách nhiệm.
+                </CheckLine>
+              )}
+
+              {(current === 'BLND' || current === 'DEAF') && (
+                <div className="space-y-2">
+                  {hasCompanion ? (
+                    <p className="text-xs text-slate-700">
+                      Bạn đã có người lớn đi cùng trong đơn này nên không cần xác nhận thêm.
+                    </p>
+                  ) : (
+                    <CheckLine checked={Boolean(passenger.selfReliantConfirmed)} onChange={(v) => onUpdateField('selfReliantConfirmed', v)}>
+                      Tôi đi một mình, <strong>tự ăn uống và tự lo cho bản thân</strong> trên máy bay
+                      {current === 'BLND' ? ', và có người hỗ trợ ở cả sân bay đi lẫn sân bay đến' : ''}.
+                    </CheckLine>
+                  )}
+                  <CheckLine checked={Boolean(passenger.guideDog)} onChange={(v) => onUpdateField('guideDog', v)}>
+                    Tôi có <strong>chó dẫn đường</strong> đi kèm (miễn phí, nằm dưới sàn trước chân chủ).
+                  </CheckLine>
+                </div>
+              )}
+
+              {current === 'PETC' && (
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-700">
+                    Chỉ nhận <strong>chó và mèo</strong>, để trong lồng kín dưới gầm ghế phía trước (tổng ≤ 10kg). Mỗi chuyến tối đa 2 lồng.
+                  </p>
+                  <CheckLine
+                    checked={Number(passenger.extraSeatCount || 0) > 0}
+                    onChange={(v) => onUpdateField('extraSeatCount', v ? 1 : 0)}
+                  >
+                    Mua thêm 1 ghế bên cạnh để đặt lồng lên ghế (+1 suất vé).
+                  </CheckLine>
+                </div>
+              )}
+
+              {current === 'EXST' && (
+                <p className="text-xs text-slate-700">Bạn sẽ được tính thêm 1 suất vé và chọn chỗ ngồi rộng hơn.</p>
+              )}
+
+              {(current === 'WCHR' || current === 'SKYM') && (
+                <p className="text-xs text-slate-700">Không cần xác nhận thêm. Nhân viên sân bay sẽ liên hệ bạn trước giờ bay.</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function StepPassengerInfo({
   passengers,
@@ -12,9 +305,20 @@ export default function StepPassengerInfo({
   contact,
   onUpdateContact,
   agreeError,
+  departureTime,
 }) {
   const [closed, setClosed] = React.useState({});
   const adults = passengers.filter((p) => p.type === 'ADULT');
+  const depMs = departureTime ? new Date(departureTime).getTime() : Date.now() + 72 * 3600000;
+  const hoursToDep = (depMs - Date.now()) / 3600000;
+  const hasEligibleCompanion = passengers.some((p) => {
+    const type = (p.type || 'ADULT').toUpperCase();
+    const ssr = (p.specialServiceCode || 'NONE').toUpperCase();
+    if (type !== 'ADULT') return false;
+    const { years } = calcAgeOnDate(p.dob, departureTime);
+    return (years === null || years >= 18) && !['WCHR', 'WCHS', 'WCHC', 'BLND', 'DEAF', 'MEDA'].includes(ssr);
+  });
+  const ruleValidation = validatePassengerGroup(passengers, departureTime);
 
   return (
     <div className="space-y-4 animate-notice-in">
@@ -336,7 +640,7 @@ export default function StepPassengerInfo({
             </div>
 </>
 )}
-{passenger.type === 'INFANT' && (
+              {passenger.type === 'INFANT' && (
 <div>
   <label className="block text-[11px] font-semibold text-slate-500">Người lớn đi kèm (địu trước ngực)*</label>
   <select
@@ -354,11 +658,40 @@ export default function StepPassengerInfo({
   <p className="mt-2 text-xs text-slate-500">Em bé ngồi cùng người lớn, không chiếm ghế và không thu thêm tiền.</p>
 </div>
 )}
+            {/* Hỗ trợ đặc biệt (11 quy định Vi Vu Air) */}
+            <div className="pt-2">
+              <ServicePicker
+                passenger={passenger}
+                years={calcAgeOnDate(passenger.dob, departureTime).years}
+                hoursToDep={hoursToDep}
+                hasCompanion={hasEligibleCompanion}
+                onUpdateField={onUpdateField}
+              />
+            </div>
           </div>
             )}
           </div>
         );
       })}
+
+      {ruleValidation.warnings?.length > 0 && (
+        <div className="space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+          {ruleValidation.warnings.map((w, i) => (
+            <div key={i}>★ {w}</div>
+          ))}
+        </div>
+      )}
+
+      {!ruleValidation.valid && (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+          <div className="mb-1 font-extrabold">Cần chỉnh lại trước khi đi tiếp:</div>
+          <ul className="list-disc space-y-0.5 pl-5">
+            {ruleValidation.errors.map((err, i) => (
+              <li key={i}>{err}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Save Passenger Info Card */}
       <div className="bg-white rounded-xl px-5 py-3.5 shadow-sm border border-slate-200/80">

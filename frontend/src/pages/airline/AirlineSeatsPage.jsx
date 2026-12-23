@@ -137,7 +137,7 @@ export default function AirlineSeatsPage({ initialDate, initialFlightNumber, can
             aria-label="Ngày bay"
             type="date"
             value={date}
-            max="2027-02-10"
+            max="2027-02-11"
             onChange={(e) => setDate(e.target.value)}
             className="occ-input font-mono text-xs"
           />

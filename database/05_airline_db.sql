@@ -1,4 +1,4 @@
--- Database của airline-api (hệ thống của hãng bay). Dữ liệu chuyến mẫu do airline-api tự nạp lúc khởi động tới 2027-02-10 (FlightSeeder).
+-- Database của airline-api (hệ thống của hãng bay). Dữ liệu đội bay & ~400 chuyến mẫu nạp tự động tới 2027-02-11 (FlightSeeder).
 SET NAMES utf8mb4;
 CREATE DATABASE IF NOT EXISTS airline_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE airline_db;
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS airline_users (
     full_name    VARCHAR(100) NOT NULL,
     role         VARCHAR(20)  NOT NULL,                     -- AIRLINE_ADMIN | FLIGHT_OPERATOR | CHECKIN_STAFF
     status       VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',    -- ACTIVE | LOCKED
-    station_code VARCHAR(10)  NOT NULL DEFAULT 'ALL',       -- ALL | SGN | HAN | DAD | PQC
+    station_code VARCHAR(10)  NOT NULL DEFAULT 'ALL',       -- ALL | SGN | HAN | DAD | PQC | CXR | DLI | HPH | VCA
     created_at   DATETIME(6)  NOT NULL
 );
 
@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS airline_checkins (
     booking_code              VARCHAR(16)  NOT NULL,
     passenger_name            VARCHAR(100) NOT NULL,
     id_number                 VARCHAR(20)  NOT NULL,
+    passenger_type            VARCHAR(16)  NOT NULL DEFAULT 'ADULT',         -- ADULT | CHILD | INFANT
     flight_id                 VARCHAR(30),
     flight_number             VARCHAR(10)  NOT NULL,
     flight_date               DATE         NOT NULL,
@@ -123,7 +124,10 @@ CREATE TABLE IF NOT EXISTS airline_checkins (
     baggage_allowance_kg      INT          NOT NULL DEFAULT 0,
     excess_baggage_fee        BIGINT       NOT NULL DEFAULT 0,
     bag_tag_code              VARCHAR(40),
-    special_service_code      VARCHAR(16)  NOT NULL DEFAULT 'NONE',           -- NONE | WCHR | UMNR | PREG
+    special_service_code      VARCHAR(20)  NOT NULL DEFAULT 'NONE',           -- NONE | WCHR | WCHS | WCHC | BLND | DEAF | EXST | PREG | MEDA | UMNR | YPTA | PETC | SKYM
+    special_service_note      VARCHAR(255) NULL,
+    extra_seat_count          INT          NOT NULL DEFAULT 0,
+    pet_count                 INT          NOT NULL DEFAULT 0,
     baggage_offloaded         BIT(1)       NOT NULL DEFAULT 0,
     checkin_channel           VARCHAR(20),                                    -- ONLINE | COUNTER
     checked_in_by             VARCHAR(100),

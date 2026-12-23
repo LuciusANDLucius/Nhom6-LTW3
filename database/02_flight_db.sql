@@ -59,11 +59,15 @@ CREATE TABLE IF NOT EXISTS pricing_policy (
 INSERT IGNORE INTO pricing_policy (id, markup_percent, platform_service_fee, airport_fee, admin_fee, vat_rate)
 VALUES (1, 5.00, 120000, 250000, 80000, 10.00);
 
--- Dữ liệu mẫu để demo
-INSERT INTO airports (code, name, city) VALUES
- ('SGN', 'Sân bay Tân Sơn Nhất', 'TP. Hồ Chí Minh'),
- ('HAN', 'Sân bay Nội Bài', 'Hà Nội'),
- ('DAD', 'Sân bay Đà Nẵng', 'Đà Nẵng'),
- ('PQC', 'Sân bay Phú Quốc', 'Phú Quốc');
+-- Danh mục 8 sân bay nội địa trọng điểm Việt Nam
+INSERT IGNORE INTO airports (code, name, city) VALUES
+ ('SGN', 'Sân bay Quốc tế Tân Sơn Nhất', 'TP. Hồ Chí Minh'),
+ ('HAN', 'Sân bay Quốc tế Nội Bài', 'Hà Nội'),
+ ('DAD', 'Sân bay Quốc tế Đà Nẵng', 'Đà Nẵng'),
+ ('PQC', 'Sân bay Quốc tế Phú Quốc', 'Phú Quốc'),
+ ('CXR', 'Sân bay Quốc tế Cam Ranh', 'Nha Trang'),
+ ('DLI', 'Sân bay Liên Khương', 'Đà Lạt'),
+ ('HPH', 'Sân bay Quốc tế Cát Bi', 'Hải Phòng'),
+ ('VCA', 'Sân bay Quốc tế Cần Thơ', 'Cần Thơ');
 
 -- Chuyến bay và ghế KHÔNG tạo ở đây: flight-service đồng bộ từ airline-api (hoặc dữ liệu mẫu dự phòng) khi khởi động.

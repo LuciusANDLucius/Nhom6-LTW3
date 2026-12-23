@@ -171,7 +171,7 @@ public class UserAdminController {
                                              HttpServletRequest http) {
         String nextStation = parseStation(body == null ? null : body.get("stationCode"), null);
         if (nextStation == null) {
-            throw new BadRequestException("Cần chọn mã sân bay công tác (ALL, SGN, HAN, DAD hoặc PQC)");
+            throw new BadRequestException("Cần chọn mã sân bay công tác (ALL, SGN, HAN, DAD, PQC, CXR, DLI, HPH hoặc VCA)");
         }
         AirlineUser u = users.findById(id).orElseThrow(() -> new NotFoundException("Không tìm thấy tài khoản"));
         String oldStation = u.getStationCode();

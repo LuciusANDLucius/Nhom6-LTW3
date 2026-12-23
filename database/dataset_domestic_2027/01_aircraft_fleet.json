@@ -1,0 +1,82 @@
+[
+  {
+    "fleet_group": "Đội 1 · Trục Bắc–Nam (A321neo)",
+    "code": "VN-A601",
+    "aircraft_type": "Airbus A321neo",
+    "home_base": "SGN",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "ACTIVE",
+    "note": "Khai thác chủ lực trục vàng SGN <-> HAN hằng ngày"
+  },
+  {
+    "fleet_group": "Đội 1 · Trục Bắc–Nam (A321neo)",
+    "code": "VN-A602",
+    "aircraft_type": "Airbus A321neo",
+    "home_base": "HAN",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "ACTIVE",
+    "note": "Khai thác trục HAN <-> SGN & tăng cường cao điểm cận Tết"
+  },
+  {
+    "fleet_group": "Đội 2 · Trục Miền Trung & Tây Nguyên (A320neo)",
+    "code": "VN-A603",
+    "aircraft_type": "Airbus A320neo",
+    "home_base": "DAD",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "ACTIVE",
+    "note": "Trục kết nối Đà Nẵng tới Hà Nội và TP.HCM"
+  },
+  {
+    "fleet_group": "Đội 2 · Trục Miền Trung & Tây Nguyên (A320neo)",
+    "code": "VN-A604",
+    "aircraft_type": "Airbus A320neo",
+    "home_base": "SGN",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "ACTIVE",
+    "note": "Trục ngắn SGN <-> Đà Lạt (DLI) và SGN <-> Cần Thơ (VCA)"
+  },
+  {
+    "fleet_group": "Đội 3 · Trục Biển Đảo & Du lịch (A320)",
+    "code": "VN-A605",
+    "aircraft_type": "Airbus A320",
+    "home_base": "SGN",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "ACTIVE",
+    "note": "Trục du lịch trọng điểm SGN <-> Phú Quốc (PQC)"
+  },
+  {
+    "fleet_group": "Đội 3 · Trục Biển Đảo & Du lịch (A320)",
+    "code": "VN-A607",
+    "aircraft_type": "Airbus A320",
+    "home_base": "CXR",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "ACTIVE",
+    "note": "Trục biển miền Trung Cam Ranh (CXR) <-> Hà Nội / Hải Phòng (HPH)"
+  },
+  {
+    "fleet_group": "Đội 4 · Thân rộng & Dự phòng (B787-9 / A321)",
+    "code": "VN-A606",
+    "aircraft_type": "Boeing 787-9",
+    "home_base": "SGN",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "ACTIVE",
+    "note": "Tàu thân rộng khai thác khung giờ vàng SGN <-> HAN / CXR & kịch bản"
+  },
+  {
+    "fleet_group": "Đội 4 · Thân rộng & Dự phòng (B787-9 / A321)",
+    "code": "VN-A608",
+    "aircraft_type": "Airbus A321",
+    "home_base": "HAN",
+    "business_seats": 12,
+    "economy_seats": 48,
+    "status": "MAINTENANCE",
+    "note": "Đang đại tu kỹ thuật C-Check định kỳ tại Hangar Nội Bài đến 28/12/2026"
+  }
+]

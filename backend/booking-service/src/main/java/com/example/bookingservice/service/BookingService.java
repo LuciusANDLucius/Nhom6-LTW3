@@ -56,6 +56,10 @@ public class BookingService {
     private static final int HOLD_MINUTES = 10;
     private static final int MAX_PASSENGERS = 9;
     private static final double CHILD_FARE_RATE = 0.85;
+    private static final long PET_FEE_VND = 500_000L;
+    private static final long SKY_MATE_FEE_VND = 250_000L;
+    private static final List<String> ACTIVE_STATUSES = List.of("PENDING_PAYMENT", "CONFIRMED", "EXCHANGED");
+    private static final List<String> WCH_CODES = List.of("WCHR", "WCHS", "WCHC");
 
     // Hệ số giá theo hạng vé (khớp với bảng giá hiển thị ở frontend)
     private static final Map<String, Double> FARE_MULTIPLIER =
@@ -142,6 +146,13 @@ public class BookingService {
         Map<Long, SeatInfo> seatById = seats.stream()
                 .collect(Collectors.toMap(SeatInfo::getId, Function.identity()));
         validatePassengerAges(request, flight);
+        // Kiểm tra đầy đủ 11 quy tắc dịch vụ đặc biệt & giới hạn chuyến bay (INF<=6, WCH<=4, PETC<=2)
+        SpecialServiceRules.validateGroup(
+                flight,
+                request.getPassengers(),
+                passengerRepository.countByFlightAndPassengerType(request.getFlightId(), Passenger.INFANT, ACTIVE_STATUSES),
+                passengerRepository.countByFlightAndSpecialServiceIn(request.getFlightId(), WCH_CODES, ACTIVE_STATUSES),
+                passengerRepository.sumPetsByFlight(request.getFlightId(), ACTIVE_STATUSES));
         Set<Long> seatIds = new HashSet<>();
         String requiredCabin = requiredCabin(request.getFareClass());
         int unassignedRequested = 0;
@@ -165,6 +176,10 @@ public class BookingService {
             }
             if (!seatIds.add(p.getSeatId())) {
                 throw new BadRequestException("Không được chọn trùng ghế " + seat.getSeatNumber() + "!");
+            }
+            if (SpecialServiceRules.isRestrictedFromExitRow(p) && SpecialServiceRules.isExitRowSeat(seat.getSeatNumber())) {
+                throw new BadRequestException("Ghế " + seat.getSeatNumber()
+                        + " thuộc hàng cửa thoát hiểm (hàng 5) — không áp dụng cho Trẻ em, Em bé hoặc hành khách có dịch vụ đặc biệt/thú cưng!");
             }
         }
 
@@ -253,6 +268,12 @@ public class BookingService {
                 } else {
                     passenger.setServicesDetail(ServiceCatalog.describe(request, p));
                 }
+                String ssr = SpecialServiceRules.normalizeSsr(p.getSpecialServiceCode());
+                passenger.setSpecialServiceCode(ssr);
+                passenger.setSpecialServiceNote(p.getSpecialServiceNote());
+                passenger.setPregnantWeeks(p.getPregnantWeeks());
+                passenger.setExtraSeatCount("EXST".equals(ssr) ? Math.max(1, p.getExtraSeatCount() == null ? 1 : p.getExtraSeatCount()) : (p.getExtraSeatCount() == null ? 0 : p.getExtraSeatCount()));
+                passenger.setPetCount("PETC".equals(ssr) ? Math.max(1, p.getPetCount() == null ? 1 : p.getPetCount()) : (p.getPetCount() == null ? 0 : p.getPetCount()));
                 if (p.getSeatId() != null) { // không chọn ghế thì chọn khi Check-in
                     passenger.setSeatId(p.getSeatId());
                     passenger.setSeatNumber(seatById.get(p.getSeatId()).getSeatNumber());
@@ -994,12 +1015,21 @@ public class BookingService {
             long airportFee = infant ? 0 : child ? Math.round(airportFeePerPax / 2.0) : airportFeePerPax;
             ServiceCatalog.Charge charge = infant ? ServiceCatalog.Charge.NONE
                     : ServiceCatalog.price(request, p, i < seatNumbers.size() ? seatNumbers.get(i) : null);
+            String ssr = SpecialServiceRules.normalizeSsr(p.getSpecialServiceCode());
+            int exst = "EXST".equals(ssr) ? Math.max(1, p.getExtraSeatCount() == null ? 1 : p.getExtraSeatCount())
+                    : (p.getExtraSeatCount() == null ? 0 : Math.max(0, p.getExtraSeatCount()));
+            int pets = "PETC".equals(ssr) ? Math.max(1, p.getPetCount() == null ? 1 : p.getPetCount())
+                    : (p.getPetCount() == null ? 0 : Math.max(0, p.getPetCount()));
+            long ssrExtras = exst * adultFare
+                    + (Boolean.TRUE.equals(p.getGuideDog()) ? 0L : pets * PET_FEE_VND)
+                    + ("SKYM".equals(ssr) ? SKY_MATE_FEE_VND : 0L);
             rawBaseTicket += fare;
             totalServiceFee += serviceFee;
             totalAirportFee += airportFee;
-            services += charge.total();
+            services += charge.total() + ssrExtras;
             lines.add(new PriceBreakdown.Line(type, BigDecimal.valueOf(fare), BigDecimal.valueOf(serviceFee),
-                    BigDecimal.valueOf(airportFee), BigDecimal.valueOf(charge.baggage()), BigDecimal.valueOf(charge.extras()),
+                    BigDecimal.valueOf(airportFee), BigDecimal.valueOf(charge.baggage()),
+                    BigDecimal.valueOf(charge.extras() + ssrExtras),
                     BigDecimal.valueOf(charge.insurance()), BigDecimal.valueOf(charge.seat())));
         }
 
@@ -1092,8 +1122,12 @@ public class BookingService {
                 throw new BadRequestException("Số CCCD/passport " + p.getIdNumber().trim() + " bị trùng giữa các hành khách!");
             }
         }
-        if (adults.isEmpty()) {
-            throw new BadRequestException("Trẻ em và em bé phải đi cùng ít nhất 1 người lớn!");
+        boolean allUnaccompanied = passengers.stream().allMatch(p -> {
+            String ssr = SpecialServiceRules.normalizeSsr(p.getSpecialServiceCode());
+            return "UMNR".equals(ssr) || "YPTA".equals(ssr);
+        });
+        if (adults.isEmpty() && !allUnaccompanied) {
+            throw new BadRequestException("Trẻ em và em bé phải đi cùng ít nhất 1 người lớn (hoặc đăng ký dịch vụ UMNR/YPTA đặt trước 24 giờ)!");
         }
         Set<Integer> carrying = new HashSet<>();
         for (PassengerRequest p : passengers) {

@@ -39,10 +39,14 @@ public class FlightController {
     @GetMapping("/airports")
     public List<AirportData> airports() {
         return List.of(
-                new AirportData("SGN", "Sân bay Tân Sơn Nhất", "TP. Hồ Chí Minh"),
-                new AirportData("HAN", "Sân bay Nội Bài", "Hà Nội"),
-                new AirportData("DAD", "Sân bay Đà Nẵng", "Đà Nẵng"),
-                new AirportData("PQC", "Sân bay Phú Quốc", "Phú Quốc"));
+                new AirportData("SGN", "Sân bay Quốc tế Tân Sơn Nhất", "TP. Hồ Chí Minh"),
+                new AirportData("HAN", "Sân bay Quốc tế Nội Bài", "Hà Nội"),
+                new AirportData("DAD", "Sân bay Quốc tế Đà Nẵng", "Đà Nẵng"),
+                new AirportData("PQC", "Sân bay Quốc tế Phú Quốc", "Phú Quốc"),
+                new AirportData("CXR", "Sân bay Quốc tế Cam Ranh", "Nha Trang"),
+                new AirportData("DLI", "Sân bay Liên Khương", "Đà Lạt"),
+                new AirportData("HPH", "Sân bay Quốc tế Cát Bi", "Hải Phòng"),
+                new AirportData("VCA", "Sân bay Quốc tế Cần Thơ", "Cần Thơ"));
     }
 
     /**

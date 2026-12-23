@@ -52,6 +52,6 @@ airline-api:
   checkin:
     email: ${AIRLINE_CHECKIN_EMAIL:checkin@vivuair.vn}
     password: ${AIRLINE_CHECKIN_PASSWORD:checkin123}
-  # Nạp lịch bay mẫu hằng ngày cho đội tàu bay tới ít nhất ngày 2027-02-10 (hoặc tối thiểu 60 ngày tới)
-  seed-days: ${AIRLINE_API_SEED_DAYS:60}
-  seed-until: ${AIRLINE_API_SEED_UNTIL:2027-02-10}
+  # Nạp bộ dữ liệu mẫu đội tàu bay & ~400 chuyến bay sát tới 2027-02-11
+  seed-days: ${AIRLINE_API_SEED_DAYS:53}
+  seed-until: ${AIRLINE_API_SEED_UNTIL:2027-02-11}

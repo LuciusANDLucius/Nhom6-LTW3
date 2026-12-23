@@ -182,6 +182,8 @@ export default function AircraftSeatMap({
   aircraftTitle = 'SƠ ĐỒ CHỖ NGỒI A320',
   selectedSeatCode = null,
   selectedSeatId = null,
+  otherSelectedCodes = [],
+  disallowedRows = [],
   allowedCabin = null,
   busySeat = null,
   onSeatClick,
@@ -190,6 +192,8 @@ export default function AircraftSeatMap({
 }) {
   const seatMap = Object.fromEntries((seats || []).map((s) => [s.seatNumber, s]));
   const rows = A320_ROWS;
+  const otherSet = new Set(otherSelectedCodes || []);
+  const disallowedSet = new Set(disallowedRows || []);
 
   const isBookingDisabled = (row, realSeat) => {
     if (mode !== 'booking') return false;
@@ -197,8 +201,11 @@ export default function AircraftSeatMap({
     const isMine =
       (selectedSeatId != null && realSeat.id === selectedSeatId) ||
       (selectedSeatCode && realSeat.seatNumber === selectedSeatCode);
+    if (isMine) return false;
+    if (otherSet.has(realSeat.seatNumber)) return true;
+    if (disallowedSet.has(row)) return true;
     if (allowedCabin && realSeat.seatClass && realSeat.seatClass !== allowedCabin) return true;
-    return realSeat.status !== 'AVAILABLE' && !isMine;
+    return realSeat.status !== 'AVAILABLE';
   };
 
   const handleClick = (row, col) => {

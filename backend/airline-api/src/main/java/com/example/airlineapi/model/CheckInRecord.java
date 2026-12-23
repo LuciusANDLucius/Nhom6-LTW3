@@ -18,7 +18,10 @@ import java.util.Set;
 @Entity
 @Table(name = "airline_checkins")
 public class CheckInRecord {
-    public static final Set<String> VALID_SSR = Set.of("NONE", "WCHR", "UMNR", "PREG");
+    public static final Set<String> VALID_SSR = Set.of(
+            "NONE", "WCHR", "WCHS", "WCHC", "BLND", "DEAF",
+            "EXST", "PREG", "MEDA", "UMNR", "YPTA", "PETC", "SKYM"
+    );
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -90,8 +93,17 @@ public class CheckInRecord {
     @Column(name = "bag_tag_code", length = 40)
     private String bagTagCode;
 
-    @Column(name = "special_service_code", length = 16)
-    private String specialServiceCode = "NONE";   // NONE | WCHR | UMNR | PREG
+    @Column(name = "special_service_code", length = 20)
+    private String specialServiceCode = "NONE";
+
+    @Column(name = "special_service_note", length = 255)
+    private String specialServiceNote;
+
+    @Column(name = "extra_seat_count")
+    private Integer extraSeatCount = 0;
+
+    @Column(name = "pet_count")
+    private Integer petCount = 0;
 
     @Column(name = "baggage_offloaded")
     private Boolean baggageOffloaded = false;
@@ -222,6 +234,15 @@ public class CheckInRecord {
     public void setSpecialServiceCode(String specialServiceCode) {
         this.specialServiceCode = specialServiceCode;
     }
+
+    public String getSpecialServiceNote() { return specialServiceNote; }
+    public void setSpecialServiceNote(String specialServiceNote) { this.specialServiceNote = specialServiceNote; }
+
+    public int getExtraSeatCount() { return extraSeatCount == null ? 0 : Math.max(0, extraSeatCount); }
+    public void setExtraSeatCount(Integer extraSeatCount) { this.extraSeatCount = extraSeatCount; }
+
+    public int getPetCount() { return petCount == null ? 0 : Math.max(0, petCount); }
+    public void setPetCount(Integer petCount) { this.petCount = petCount; }
 
     public boolean isBaggageOffloaded() { return Boolean.TRUE.equals(baggageOffloaded); }
     public void setBaggageOffloaded(Boolean baggageOffloaded) {

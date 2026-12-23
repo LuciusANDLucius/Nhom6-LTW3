@@ -7,8 +7,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 /**
- * Tự động tạo tài khoản Admin mẫu nếu chưa có dữ liệu trong user_db.
- * Nếu admin cũ còn mật khẩu chưa băm thì băm lại bằng BCrypt.
+ * Tự động tạo tài khoản Admin mẫu và 4 tài khoản khách hàng mẫu cho bộ đơn đặt vé demo.
  */
 @Component
 public class DataInitializer implements CommandLineRunner {
@@ -22,18 +21,27 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        User admin = userRepository.findByEmail("admin@flight.com").orElse(null);
-        if (admin == null) {
-            admin = new User();
-            admin.setEmail("admin@flight.com");
-            admin.setFullName("Quản trị viên Hệ thống");
-            admin.setPhone("0901234567");
-            admin.setRole("ADMIN");
-            admin.setPassword(passwordEncoder.encode("admin123"));
-            userRepository.save(admin);
-        } else if (!admin.getPassword().startsWith("$2")) {
-            admin.setPassword(passwordEncoder.encode(admin.getPassword()));
-            userRepository.save(admin);
+        ensureUser("admin@flight.com", "Quản trị viên Hệ thống", "0901234567", "ADMIN", "admin123");
+        ensureUser("khach1@vivuair.vn", "Nguyễn Minh Quân", "0909112233", "USER", "user123");
+        ensureUser("khach2@vivuair.vn", "Trần Thị Thu Hà", "0912334455", "USER", "user123");
+        ensureUser("khach3@vivuair.vn", "Lê Hoàng Nam", "0988556677", "USER", "user123");
+        ensureUser("khach4@vivuair.vn", "Phạm Ngọc Anh", "0934778899", "USER", "user123");
+    }
+
+    private void ensureUser(String email, String fullName, String phone, String role, String rawPassword) {
+        User u = userRepository.findByEmail(email).orElse(null);
+        if (u == null) {
+            u = new User();
+            u.setEmail(email);
+            u.setFullName(fullName);
+            u.setPhone(phone);
+            u.setRole(role);
+            u.setStatus("ACTIVE");
+            u.setPassword(passwordEncoder.encode(rawPassword));
+            userRepository.save(u);
+        } else if (u.getPassword() != null && !u.getPassword().startsWith("$2")) {
+            u.setPassword(passwordEncoder.encode(u.getPassword()));
+            userRepository.save(u);
         }
     }
 }

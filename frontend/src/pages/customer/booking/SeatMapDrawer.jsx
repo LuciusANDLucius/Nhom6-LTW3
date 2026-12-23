@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import AircraftSeatMap, { A320_ROWS, LEFT_COLS, RIGHT_COLS, SEAT_ZONES } from '../../../components/AircraftSeatMap';
+import { isRestrictedFromExitRow } from '../../../data/specialServiceRules';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import PassengerTabs from './PassengerTabs';
 
@@ -42,6 +43,10 @@ export default function SeatMapDrawer({
   const [activeKey, setActiveKey] = useState(() => (passengers.find((p) => !p.seat) || passengers[0])?.key);
   const active = passengers.find((p) => p.key === activeKey) || passengers[0];
   const selectedSeat = active?.seat || null;
+  const restrictExitRow = isRestrictedFromExitRow(active);
+  const otherSelectedCodes = passengers
+    .filter((p) => p.key !== activeKey && p.seat?.code)
+    .map((p) => p.seat.code);
 
   // Ghế người khác trong đoàn đã chọn thì không chọn được nữa
   const displaySeats = useMemo(() => {
@@ -106,6 +111,12 @@ export default function SeatMapDrawer({
             </div>
           )}
 
+          {restrictExitRow && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900">
+              Lưu ý an toàn: Hành khách này không được ngồi <strong>hàng cửa thoát hiểm (hàng 5)</strong>.
+            </div>
+          )}
+
           {/* Chú thích 4 khu ghế chuẩn A320 */}
           <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[11px]">
             {Object.values(SEAT_ZONES).map((z) => (
@@ -146,6 +157,8 @@ export default function SeatMapDrawer({
             selectedSeatCode={selectedSeat?.code}
             selectedSeatId={selectedSeat?.id}
             allowedCabin={cabin}
+            disallowedRows={restrictExitRow ? [5] : []}
+            otherSelectedCodes={otherSelectedCodes}
             onSeatClick={handleSeatClick}
             formatPrice={formatPrice}
             showPriceLegend={false}
