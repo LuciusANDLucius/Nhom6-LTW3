@@ -164,7 +164,6 @@ export function createEmptyPassenger(passengerType = 'ADULT') {
     selfReliantConfirmed: true,
     guardianFormConfirmed: false,
     noCabinLiftAccepted: false,
-    guideDog: false,
     extraSeatCount: 0,
     petCount: 0,
     allowPromo: false,
@@ -430,8 +429,7 @@ export function computeGroupFareSummary(selectedFlight, selectedFare, passengers
     ssrSurchargeVnd += unitAdultFare * exst;
 
     const pets = ssr === 'PETC' ? Math.max(1, Number(p.petCount || 1)) : Number(p.petCount || 0);
-    const freeGuideDog = Boolean(p.guideDog) && (ssr === 'BLND' || ssr === 'DEAF');
-    if (pets > 0 && !freeGuideDog) {
+    if (pets > 0) {
       ssrSurchargeVnd += 500000 * pets;
     }
     if (ssr === 'SKYM') {

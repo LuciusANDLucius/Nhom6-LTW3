@@ -1,5 +1,6 @@
 import React from 'react';
 import { PAYMENT_METHODS } from '../../../data/bookingConstants';
+import { SERVICE_GUIDE } from '../../../data/specialServiceRules';
 
 function PaymentLogo({ id }) {
   if (id === 'vnpay') {
@@ -77,16 +78,31 @@ export default function StepPayment({
               <span className="text-slate-500">Mã đặt chỗ (PNR):</span>
               <strong className="text-vj-red text-lg">{confirmedBooking.pnr}</strong>
             </div>
-            {(confirmedBooking.passengers || []).map((p) => (
-              <div key={p.id} className="flex justify-between gap-3">
-                <span className="text-slate-500">{p.fullName}:</span>
-                <strong className="text-right">
-                  {p.passengerType === 'INFANT'
-                    ? `Đi cùng ${p.guardianName}`
-                    : p.seatNumber || 'Chọn ghế khi Check-in'}
-                </strong>
-              </div>
-            ))}
+            {(confirmedBooking.passengers || []).map((p) => {
+              const ssr = (p.specialServiceCode || 'NONE').toUpperCase();
+              const ssrLabel = ssr !== 'NONE' ? SERVICE_GUIDE[ssr]?.title || ssr : null;
+              const isLapInfant =
+                p.passengerType === 'INFANT' && ssr !== 'EXST' && !(Number(p.extraSeatCount || 0) > 0);
+              return (
+                <div key={p.id} className="space-y-0.5">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500">{p.fullName}:</span>
+                    <strong className="text-right">
+                      {isLapInfant
+                        ? `Đi cùng ${p.guardianName}`
+                        : p.seatNumber || 'Chọn ghế khi Check-in'}
+                    </strong>
+                  </div>
+                  {ssrLabel && (
+                    <div className="text-right text-[11px] font-semibold text-amber-800">
+                      Hỗ trợ đặc biệt: {ssrLabel} ({ssr})
+                      {Number(p.petCount || 0) > 0 ? ` · ${p.petCount} lồng thú cưng` : ''}
+                      {Number(p.extraSeatCount || 0) > 0 ? ` · +${p.extraSeatCount} ghế phụ` : ''}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             <div className="flex justify-between">
               <span className="text-slate-500">Chuyến bay:</span>
               <strong>

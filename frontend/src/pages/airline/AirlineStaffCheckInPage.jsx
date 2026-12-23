@@ -20,9 +20,18 @@ const todayIso = () => new Date().toLocaleDateString('sv-SE');
 
 const SSR_OPTIONS = [
   { id: 'NONE', label: 'Không có yêu cầu đặc biệt' },
-  { id: 'WCHR', label: 'WCHR · Hỗ trợ xe lăn' },
-  { id: 'UMNR', label: 'UMNR · Trẻ em đi một mình' },
+  { id: 'WCHR', label: 'WCHR · Xe lăn sân đỗ' },
+  { id: 'WCHS', label: 'WCHS · Xe lăn lên/xuống tàu bay' },
+  { id: 'WCHC', label: 'WCHC · Xe lăn trên khoang tàu bay' },
+  { id: 'BLND', label: 'BLND · Khách khiếm thị' },
+  { id: 'DEAF', label: 'DEAF · Khách khiếm thính' },
+  { id: 'EXST', label: 'EXST · Mua thêm ghế phụ' },
   { id: 'PREG', label: 'PREG · Phụ nữ mang thai' },
+  { id: 'MEDA', label: 'MEDA · Xác nhận sức khỏe trước bay' },
+  { id: 'UMNR', label: 'UMNR · Trẻ em đi một mình (6–<12t)' },
+  { id: 'YPTA', label: 'YPTA · Trẻ vị thành niên đi 1 mình (12–<14t)' },
+  { id: 'PETC', label: 'PETC · Thú cưng SKY PET' },
+  { id: 'SKYM', label: 'SKYM · Hỗ trợ suốt hành trình SKY MATE' },
 ];
 
 const allowanceByFare = (fareClass) => {
@@ -40,7 +49,7 @@ const allowanceByFare = (fareClass) => {
 
 // Modal Check-in tại quầy DCS (xác minh CCCD, cân hành lý, tính quá cước, SSR, chọn/đổi ghế)
 function CounterCheckInModal({ rec, availableSeats, busy, onSubmit, onClose }) {
-  const isInfant = rec.passengerType === 'INFANT';
+  const isInfant = rec.passengerType === 'INFANT' && rec.specialServiceCode !== 'EXST' && !(rec.extraSeatCount > 0);
   const allowance = isInfant ? 0 : Math.max(allowanceByFare(rec.fareClass), rec.baggageAllowanceKg || 0);
   const [bagCount, setBagCount] = useState(rec.checkedBaggageCount || 0);
   const [weightKg, setWeightKg] = useState(rec.checkedBaggageWeightKg || 0);
@@ -732,8 +741,13 @@ export default function AirlineStaffCheckInPage({ user }) {
                       <div className="flex items-center gap-1.5 font-medium text-slate-900">
                         <span>{r.passengerName}</span>
                         {r.specialServiceCode && r.specialServiceCode !== 'NONE' && (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                          <span
+                            title={r.specialServiceNote || r.specialServiceCode}
+                            className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700"
+                          >
                             {r.specialServiceCode}
+                            {r.petCount > 0 ? ` · ${r.petCount} pet` : ''}
+                            {r.extraSeatCount > 0 ? ` · +${r.extraSeatCount} ghế` : ''}
                           </span>
                         )}
                       </div>
@@ -962,7 +976,17 @@ export default function AirlineStaffCheckInPage({ user }) {
                       {r.bagTagCode ? ` · ${r.bagTagCode}` : ''}
                       {r.baggageOffloaded ? ' [ĐÃ BỐC DỠ]' : ''}
                     </td>
-                    <td>{r.specialServiceCode !== 'NONE' ? <Badge tone="indigo">{r.specialServiceCode}</Badge> : '—'}</td>
+                    <td>
+                      {r.specialServiceCode && r.specialServiceCode !== 'NONE' ? (
+                        <Badge tone="indigo">
+                          {r.specialServiceCode}
+                          {r.petCount > 0 ? ` (${r.petCount} pet)` : ''}
+                          {r.extraSeatCount > 0 ? ` (+${r.extraSeatCount}g)` : ''}
+                        </Badge>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

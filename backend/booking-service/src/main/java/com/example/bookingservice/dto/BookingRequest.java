@@ -62,7 +62,6 @@ public class BookingRequest {
         private Boolean selfReliantConfirmed;
         private Boolean guardianFormConfirmed;
         private Boolean noCabinLiftAccepted;
-        private Boolean guideDog;
         private Integer extraSeatCount;
         private Integer petCount;
 
@@ -96,8 +95,6 @@ public class BookingRequest {
         public void setGuardianFormConfirmed(Boolean guardianFormConfirmed) { this.guardianFormConfirmed = guardianFormConfirmed; }
         public Boolean getNoCabinLiftAccepted() { return noCabinLiftAccepted; }
         public void setNoCabinLiftAccepted(Boolean noCabinLiftAccepted) { this.noCabinLiftAccepted = noCabinLiftAccepted; }
-        public Boolean getGuideDog() { return guideDog; }
-        public void setGuideDog(Boolean guideDog) { this.guideDog = guideDog; }
         public Integer getExtraSeatCount() { return extraSeatCount; }
         public void setExtraSeatCount(Integer extraSeatCount) { this.extraSeatCount = extraSeatCount; }
         public Integer getPetCount() { return petCount; }

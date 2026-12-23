@@ -261,9 +261,6 @@ function ServicePicker({ passenger, years, hoursToDep, hasCompanion, onUpdateFie
                       {current === 'BLND' ? ', và có người hỗ trợ ở cả sân bay đi lẫn sân bay đến' : ''}.
                     </CheckLine>
                   )}
-                  <CheckLine checked={Boolean(passenger.guideDog)} onChange={(v) => onUpdateField('guideDog', v)}>
-                    Tôi có <strong>chó dẫn đường</strong> đi kèm (miễn phí, nằm dưới sàn trước chân chủ).
-                  </CheckLine>
                 </div>
               )}
 

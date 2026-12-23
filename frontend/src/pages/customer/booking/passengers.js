@@ -1,7 +1,8 @@
 // Danh sách hành khách của một lần đặt vé (người lớn, trẻ em, em bé)
 export const TYPE_LABEL = { ADULT: 'Người lớn', CHILD: 'Trẻ em', INFANT: 'Em bé' };
 
-export const hasSeat = (p) => p.type !== 'INFANT';
+export const hasSeat = (p) =>
+  p.type !== 'INFANT' || p.specialServiceCode === 'EXST' || Number(p.extraSeatCount || 0) > 0;
 
 export const fullName = (p) => [p.lastName, p.firstName].filter(Boolean).join(' ').trim().toUpperCase();
 
@@ -32,7 +33,6 @@ const blank = (type, index) => ({
   selfReliantConfirmed: true,
   guardianFormConfirmed: false,
   noCabinLiftAccepted: false,
-  guideDog: false,
   extraSeatCount: 0,
   petCount: 0,
 });
@@ -125,7 +125,6 @@ export function toRequest(list, { withServices }) {
     selfReliantConfirmed: p.selfReliantConfirmed !== false,
     guardianFormConfirmed: Boolean(p.guardianFormConfirmed),
     noCabinLiftAccepted: Boolean(p.noCabinLiftAccepted),
-    guideDog: Boolean(p.guideDog),
     extraSeatCount: (p.specialServiceCode || 'NONE') === 'EXST' ? Math.max(1, Number(p.extraSeatCount || 1)) : Number(p.extraSeatCount || 0),
     petCount: (p.specialServiceCode || 'NONE') === 'PETC' ? Math.max(1, Number(p.petCount || 1)) : Number(p.petCount || 0),
   }));

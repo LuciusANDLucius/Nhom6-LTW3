@@ -1,4 +1,5 @@
 import React from 'react';
+import { SERVICE_GUIDE } from '../../../data/specialServiceRules';
 import { formatShortDate, formatTime } from '../../../utils/formatters';
 import { fullName } from './passengers';
 
@@ -85,17 +86,30 @@ export default function BookingSummarySidebar({
             </span>
           </div>
 
-          {lines.length > 0 && passengers.length > 1 && (
+          {lines.length > 0 && passengers.length > 0 && (
             <div className="px-3.5 text-[11px] text-slate-500 space-y-0.5">
               {passengers.map((p, i) => {
                 const line = lines[i];
                 if (!line) return null;
+                const ssr = (p.specialServiceCode || 'NONE').toUpperCase();
+                const ssrInfo = ssr !== 'NONE' ? SERVICE_GUIDE[ssr] : null;
+                const hasExtraSeat = ssr === 'EXST' || Number(p.extraSeatCount || 0) > 0;
                 return (
-                  <div key={p.key} className="flex justify-between gap-2">
-                    <span className="truncate">{fullName(p) || p.label}</span>
-                    <span className="shrink-0">
-                      {p.type === 'INFANT' ? 'Đi cùng người lớn' : formatPrice(Number(line.fare))}
-                    </span>
+                  <div key={p.key} className="space-y-0.5">
+                    <div className="flex justify-between gap-2">
+                      <span className="truncate">{fullName(p) || p.label}</span>
+                      <span className="shrink-0">
+                        {p.type === 'INFANT' && !hasExtraSeat ? 'Ngồi lòng người lớn' : formatPrice(Number(line.fare))}
+                      </span>
+                    </div>
+                    {ssrInfo && (
+                      <div className="flex items-center justify-between gap-2 pl-2 text-[10px] text-amber-800">
+                        <span className="truncate">
+                          ↳ {ssrInfo.title} ({ssr})
+                        </span>
+                        <span className="shrink-0 font-semibold">{ssrInfo.price}</span>
+                      </div>
+                    )}
                   </div>
                 );
               })}

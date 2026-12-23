@@ -555,7 +555,7 @@ public class CheckInService {
         rec.setCheckedBaggageWeightKg(0.0);
         rec.setExcessBaggageFee(0L);
         rec.setBagTagCode(null);
-        rec.setSpecialServiceCode("NONE");
+        // Giữ nguyên specialServiceCode/note/extraSeatCount/petCount đã đăng ký từ sàn khi hủy check-in để đổi ghế
         rec.setBaggageOffloaded(false);
         rec.setCheckinChannel(null);
         rec.setCheckedInBy(null);

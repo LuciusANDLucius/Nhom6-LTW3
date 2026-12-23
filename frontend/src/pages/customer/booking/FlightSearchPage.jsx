@@ -214,7 +214,7 @@ export default function FlightSearchPage({
           fareClass: selectedFare.id,
           promoCode: appliedVoucher?.valid ? appliedVoucher.code : '',
           passengers: toRequest(passengers, { withServices: step >= 3 }).map(
-            ({ type, seatId, baggageId, extraIds, travelSafe, specialServiceCode, extraSeatCount, petCount, guideDog }) => ({
+            ({ type, seatId, baggageId, extraIds, travelSafe, specialServiceCode, extraSeatCount, petCount }) => ({
               type,
               seatId: step >= 3 ? seatId : null,
               baggageId,
@@ -223,7 +223,6 @@ export default function FlightSearchPage({
               specialServiceCode,
               extraSeatCount,
               petCount,
-              guideDog,
             })
           ),
         })

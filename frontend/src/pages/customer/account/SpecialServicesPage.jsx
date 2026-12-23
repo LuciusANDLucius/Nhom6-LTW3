@@ -95,7 +95,6 @@ export default function SpecialServicesPage({ onClose }) {
               <li>
                 <strong>Không có người đi cùng:</strong> Bắt buộc đặt trước <strong>24 tiếng</strong>, tự ăn uống/tự phục vụ suốt chuyến bay và có người hỗ trợ tại sân bay đi &amp; đến.
               </li>
-              <li>Chó dẫn đường hỗ trợ được miễn phí vận chuyển trên khoang khách và nằm dưới sàn trước chân chủ nhân.</li>
             </ul>
           </section>
 

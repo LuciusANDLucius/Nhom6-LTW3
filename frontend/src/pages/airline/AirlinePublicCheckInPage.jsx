@@ -42,7 +42,11 @@ export default function AirlinePublicCheckInPage({ onBackToHome, onOpenAirlineAd
       const res = await airlineCheckInApi.lookup(bookingCode.trim().toUpperCase(), lastName.trim());
       setLookup(res);
       const needsSeat = (res?.passengers || []).some(
-        (p) => p.ticketStatus === 'ACTIVE' && p.checkinStatus === 'NOT_CHECKED_IN' && !p.seatNumber && p.passengerType !== 'INFANT'
+        (p) =>
+          p.ticketStatus === 'ACTIVE' &&
+          p.checkinStatus === 'NOT_CHECKED_IN' &&
+          !p.seatNumber &&
+          (p.passengerType !== 'INFANT' || p.specialServiceCode === 'EXST' || (p.extraSeatCount || 0) > 0)
       );
       if (needsSeat && res?.passengers?.[0]) {
         const fNum = res.flight?.flightNumber || res.passengers[0].flightNumber;

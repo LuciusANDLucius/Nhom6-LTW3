@@ -145,8 +145,12 @@ public class CheckInRecord {
     public String getGuardianName() { return guardianName; }
     public void setGuardianName(String guardianName) { this.guardianName = guardianName; }
 
-    // Em bé ngồi trong lòng người lớn: không chiếm ghế
-    public boolean occupiesSeat() { return !"INFANT".equals(passengerType); }
+    // Em bé ngồi trong lòng người lớn: không chiếm ghế (trừ khi mua ghế riêng EXST)
+    public boolean occupiesSeat() {
+        return !"INFANT".equalsIgnoreCase(passengerType)
+                || getExtraSeatCount() > 0
+                || "EXST".equalsIgnoreCase(specialServiceCode);
+    }
 
     public Long getId() { return id; }
 

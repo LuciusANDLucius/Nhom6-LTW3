@@ -159,7 +159,7 @@ public class BookingService {
 
         for (PassengerRequest p : request.getPassengers()) {
             if (p.getSeatId() == null) {
-                if (Passenger.INFANT.equals(typeOf(p))) continue;
+                if (!SpecialServiceRules.needsOwnSeat(p)) continue;
                 unassignedRequested++;
                 continue;
             }
@@ -905,7 +905,9 @@ public class BookingService {
     }
 
     private boolean occupiesSeat(Passenger p) {
-        return !Passenger.INFANT.equals(p.getPassengerType());
+        return !Passenger.INFANT.equalsIgnoreCase(p.getPassengerType())
+                || p.getExtraSeatCount() > 0
+                || "EXST".equalsIgnoreCase(p.getSpecialServiceCode());
     }
 
     private static String typeOf(PassengerRequest p) {
@@ -1021,7 +1023,7 @@ public class BookingService {
             int pets = "PETC".equals(ssr) ? Math.max(1, p.getPetCount() == null ? 1 : p.getPetCount())
                     : (p.getPetCount() == null ? 0 : Math.max(0, p.getPetCount()));
             long ssrExtras = exst * adultFare
-                    + (Boolean.TRUE.equals(p.getGuideDog()) ? 0L : pets * PET_FEE_VND)
+                    + pets * PET_FEE_VND
                     + ("SKYM".equals(ssr) ? SKY_MATE_FEE_VND : 0L);
             rawBaseTicket += fare;
             totalServiceFee += serviceFee;
@@ -1132,8 +1134,8 @@ public class BookingService {
         Set<Integer> carrying = new HashSet<>();
         for (PassengerRequest p : passengers) {
             if (!Passenger.INFANT.equals(typeOf(p))) continue;
-            if (p.getSeatId() != null) {
-                throw new BadRequestException("Em bé ngồi cùng người lớn, không chọn ghế riêng!");
+            if (p.getSeatId() != null && !SpecialServiceRules.needsOwnSeat(p)) {
+                throw new BadRequestException("Em bé ngồi cùng người lớn, không chọn ghế riêng (hãy chọn dịch vụ EXST nếu muốn mua thêm ghế)!");
             }
             if (p.getGuardianIndex() == null) {
                 p.setGuardianIndex(adults.stream().filter(i -> !carrying.contains(i)).findFirst()

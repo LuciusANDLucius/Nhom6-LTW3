@@ -178,7 +178,7 @@ public final class SpecialServiceRules {
                     wheelChairFlightNeed++;
                 }
                 case "WCHC" -> {
-                    if (Boolean.FALSE.equals(p.getNoCabinLiftAccepted())) {
+                    if (!Boolean.TRUE.equals(p.getNoCabinLiftAccepted())) {
                         throw new BadRequestException(label + ": Khách WCHC cần xác nhận chấp nhận việc không có thiết bị nâng hỗ trợ trên khoang tàu bay.");
                     }
                     wchsWchcCount++;
